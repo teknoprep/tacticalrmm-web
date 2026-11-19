@@ -226,7 +226,7 @@
         </div>
       </template>
 
-      <template v-slot:after>
+      <template v-slot:after v-if="tab !== 'backup'">
         <q-splitter
           v-model="innerModel"
           reverse
