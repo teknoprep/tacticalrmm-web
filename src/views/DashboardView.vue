@@ -262,6 +262,11 @@
                   icon="router"
                   label="Network Devices"
                 />
+                <q-tab
+                  name="backup"
+                  icon="fas fa-database"
+                  label="Backup"
+                />
               </q-tabs>
               <q-space />
               <q-input
@@ -421,6 +426,12 @@
               :site="netDeviceScope.site"
               :search="search"
             />
+            <BackupTable
+              v-else-if="tab === 'backup'"
+              :client="netDeviceScope.client"
+              :site="netDeviceScope.site"
+              :search="search"
+            />
             <AgentTable
               v-else
               :agents="filteredAgents"
@@ -458,6 +469,7 @@ import { mapState } from "vuex";
 import FileBar from "@/components/FileBar.vue";
 import AgentTable from "@/components/AgentTable.vue";
 import NetworkDevicesTable from "@/components/netdevices/NetworkDevicesTable.vue";
+import BackupTable from "@/components/backup/BackupTable.vue";
 import SubTableTabs from "@/components/SubTableTabs.vue";
 import PolicyAdd from "@/components/automation/modals/PolicyAdd.vue";
 import ClientsForm from "@/components/clients/ClientsForm.vue";
@@ -656,7 +668,8 @@ export default {
       if (this.clearSearchWhenSwitching) this.clearFilter();
     },
     tab() {
-      if (this.tab !== "netdevice") this.$store.dispatch("loadAgents");
+      // "backup" is served by /backup/, not /agents/ (same reason as netdevice)
+      if (!["netdevice", "backup"].includes(this.tab)) this.$store.dispatch("loadAgents");
     },
   },
   methods: {
