@@ -226,7 +226,7 @@
         </div>
       </template>
 
-      <template v-slot:after v-if="tab !== 'backup'">
+      <template v-slot:after>
         <q-splitter
           v-model="innerModel"
           reverse
@@ -449,7 +449,7 @@
             />
           </template>
           <template v-slot:after>
-            <SubTableTabs />
+            <SubTableTabs v-if="tab !== 'backup'" />
           </template>
         </q-splitter>
       </template>
@@ -487,6 +487,7 @@ export default {
     FileBar,
     AgentTable,
     NetworkDevicesTable,
+    BackupTable,
     SubTableTabs,
     InstallAgent,
     IntegrationsContextMenu,
@@ -507,6 +508,7 @@ export default {
       showInstallAgentModal: false,
       sitePk: null,
       innerModel: (this.$q.screen.height - 82) / 2,
+      innerModelSaved: null,
       search: this.$route.query.search ? this.$route.query.search : "",
       filterTextLength: 0,
       filterAvailability: "all",
@@ -670,6 +672,15 @@ export default {
     tab() {
       // "backup" is served by /backup/, not /agents/ (same reason as netdevice)
       if (!["netdevice", "backup"].includes(this.tab)) this.$store.dispatch("loadAgents");
+      // The bottom pane is a selected agent's sub-tables; on Backup there is no agent row, so the
+      // pane is collapsed to zero rather than removed — a QSplitter must always have both panes.
+      if (this.tab === "backup") {
+        if (this.innerModelSaved === null) this.innerModelSaved = this.innerModel;
+        this.innerModel = 0;
+      } else if (this.innerModelSaved !== null) {
+        this.innerModel = this.innerModelSaved;
+        this.innerModelSaved = null;
+      }
     },
   },
   methods: {
