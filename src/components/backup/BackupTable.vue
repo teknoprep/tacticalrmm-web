@@ -1,84 +1,65 @@
 <template>
   <div>
-    <div class="row q-col-gutter-md q-mb-md">
-      <div class="col-12 col-md-3" v-for="c in cards" :key="c.label">
+    <div class="row q-col-gutter-sm q-mb-sm">
+      <div class="col" v-for="c in cards" :key="c.label">
         <q-card flat bordered>
-          <q-card-section class="q-py-sm">
+          <q-card-section class="q-py-xs">
             <div class="text-caption text-grey-7 text-uppercase">{{ c.label }}</div>
-            <div class="text-h5" :class="c.cls">{{ c.value }}</div>
+            <div class="text-h6" :class="c.cls">{{ c.value }}</div>
           </q-card-section>
         </q-card>
       </div>
     </div>
 
-    <q-table
+    <q-tabs
+      v-model="sub"
       dense
-      flat
-      :rows="filteredRows"
-      :columns="columns"
-      row-key="id"
-      :loading="loading"
-      :pagination="{ rowsPerPage: 25 }"
-      no-data-label="No backup runs recorded yet — nothing has been scheduled for this scope"
+      no-caps
+      inline-label
+      align="left"
+      active-color="primary"
+      indicator-color="primary"
+      class="text-grey-8"
     >
-      <template v-slot:body-cell-host="props">
-        <q-td :props="props">
-          <div class="text-weight-medium">{{ props.row.host }}</div>
-          <div class="text-caption text-grey-7" v-if="props.row.site_name">
-            {{ props.row.site_name }}
-          </div>
-        </q-td>
-      </template>
+      <q-tab name="hosts" icon="dns" label="Hosts" />
+      <q-tab name="jobs" icon="event_repeat" label="Backup Jobs" />
+      <q-tab name="locations" icon="storage" label="Backup Locations" />
+      <q-tab name="history" icon="history" label="History" />
+      <q-tab name="reports" icon="assessment" label="Reports" />
+    </q-tabs>
+    <q-separator />
 
-      <template v-slot:body-cell-client_name="props">
-        <q-td :props="props">
-          <div v-if="props.row.client_name">{{ props.row.client_name }}</div>
-          <div v-else class="text-grey-7">all clients</div>
-        </q-td>
-      </template>
-
-      <template v-slot:body-cell-status="props">
-        <q-td :props="props">
-          <q-badge :color="statusColor(props.row.status)" :label="props.row.status" />
-        </q-td>
-      </template>
-
-      <template v-slot:body-cell-age="props">
-        <q-td :props="props">
-          <span v-if="props.row.age_hours === null" class="text-grey-7">never</span>
-          <span v-else :class="props.row.age_hours > stale ? 'text-negative' : ''">
-            {{ humanAge(props.row.age_hours) }}
-          </span>
-        </q-td>
-      </template>
-
-      <template v-slot:body-cell-bytes_added="props">
-        <q-td :props="props">{{ humanBytes(props.row.bytes_added) }}</q-td>
-      </template>
-
-      <template v-slot:body-cell-backend_name="props">
-        <q-td :props="props">
-          <span v-if="props.row.backend_name">{{ props.row.backend_name }}</span>
-          <span v-else class="text-grey-7">unassigned</span>
-        </q-td>
-      </template>
-
-      <template v-slot:body-cell-message="props">
-        <q-td :props="props">
-          <span class="text-caption" :class="props.row.status === 'error' ? 'text-negative' : 'text-grey-8'">
-            {{ props.row.message }}
-          </span>
-        </q-td>
-      </template>
-    </q-table>
+    <q-tab-panels v-model="sub" keep-alive animated class="q-pt-sm">
+      <q-tab-panel name="hosts" class="q-pa-none">
+        <BackupHosts :client="client" :site="site" :search="search" @changed="refresh" />
+      </q-tab-panel>
+      <q-tab-panel name="jobs" class="q-pa-none">
+        <BackupJobs :client="client" :site="site" :search="search" @changed="refresh" />
+      </q-tab-panel>
+      <q-tab-panel name="locations" class="q-pa-none">
+        <BackupLocations :client="client" :search="search" @changed="refresh" />
+      </q-tab-panel>
+      <q-tab-panel name="history" class="q-pa-none">
+        <BackupRuns :client="client" :site="site" :search="search" :stale="summary.stale_after_hours" />
+      </q-tab-panel>
+      <q-tab-panel name="reports" class="q-pa-none">
+        <BackupReports :client="client" :site="site" :search="search" />
+      </q-tab-panel>
+    </q-tab-panels>
   </div>
 </template>
 
 <script>
-import { fetchBackupRuns, fetchBackupSummary } from "@/api/backup";
+import { fetchBackupSummary } from "@/api/backup";
+import BackupHosts from "@/components/backup/BackupHosts.vue";
+import BackupJobs from "@/components/backup/BackupJobs.vue";
+import BackupLocations from "@/components/backup/BackupLocations.vue";
+import BackupRuns from "@/components/backup/BackupRuns.vue";
+import BackupReports from "@/components/backup/BackupReports.vue";
 
 export default {
   name: "BackupTable",
+  components: { BackupHosts, BackupJobs, BackupLocations, BackupRuns, BackupReports },
   props: {
     client: { type: [String, Number], default: null },
     site: { type: [String, Number], default: null },
@@ -86,102 +67,56 @@ export default {
   },
   data() {
     return {
-      loading: false,
-      rows: [],
+      sub: localStorage.getItem("backupSubTab") || "hosts",
       summary: {
         hosts: 0,
         protected: 0,
         stale: 0,
         failing: 0,
+        running: 0,
+        jobs: 0,
+        locations: 0,
         stale_after_hours: 50,
-        policies: 0,
-        backends: 0,
       },
-      columns: [
-        { name: "host", label: "Host", field: "host", align: "left", sortable: true },
-        { name: "client_name", label: "Client", field: "client_name", align: "left", sortable: true },
-        { name: "status", label: "Status", field: "status", align: "left", sortable: true },
-        { name: "age", label: "Last run", field: "age_hours", align: "left", sortable: true },
-        { name: "bytes_added", label: "Added", field: "bytes_added", align: "left", sortable: true },
-        { name: "backend_name", label: "Destination", field: "backend_name", align: "left" },
-        { name: "message", label: "Last result", field: "message", align: "left" },
-      ],
     };
   },
   computed: {
-    stale() {
-      return this.summary.stale_after_hours || 50;
-    },
     cards() {
+      const s = this.summary;
       return [
-        { label: "Hosts with history", value: this.summary.hosts, cls: "" },
-        { label: "Protected", value: this.summary.protected, cls: "text-positive" },
-        { label: "Stale", value: this.summary.stale, cls: this.summary.stale ? "text-warning" : "" },
-        { label: "Failing", value: this.summary.failing, cls: this.summary.failing ? "text-negative" : "" },
+        { label: "Hosts in a job", value: s.hosts, cls: "" },
+        { label: "Protected", value: s.protected, cls: s.protected ? "text-positive" : "" },
+        { label: `Stale (>${s.stale_after_hours}h)`, value: s.stale, cls: s.stale ? "text-orange" : "" },
+        { label: "Failing", value: s.failing, cls: s.failing ? "text-negative" : "" },
+        { label: "Jobs", value: s.jobs, cls: "" },
+        { label: "Locations", value: s.locations, cls: "" },
       ];
-    },
-    filteredRows() {
-      const q = (this.search || "").trim().toLowerCase();
-      if (!q) return this.rows;
-      return this.rows.filter((r) =>
-        [r.host, r.client_name, r.status, r.backend_name, r.message]
-          .filter(Boolean)
-          .some((v) => String(v).toLowerCase().includes(q))
-      );
     },
   },
   watch: {
-    client() { this.load(); },
-    site() { this.load(); },
+    sub(v) {
+      localStorage.setItem("backupSubTab", v);
+    },
+    client() {
+      this.refresh();
+    },
+    site() {
+      this.refresh();
+    },
   },
   mounted() {
-    this.load();
+    this.refresh();
   },
   methods: {
-    params() {
+    async refresh() {
       const p = {};
       if (this.site) p.site = this.site;
       else if (this.client) p.client = this.client;
-      return p;
-    },
-    async load() {
-      this.loading = true;
       try {
-        const [runs, summary] = await Promise.all([
-          fetchBackupRuns(this.params()),
-          fetchBackupSummary(this.params()),
-        ]);
-        this.rows = runs;
-        this.summary = summary;
+        this.summary = await fetchBackupSummary(p);
       } catch (e) {
-        this.rows = [];
-      } finally {
-        this.loading = false;
+        /* the interceptor already reported it */
       }
-    },
-    statusColor(status) {
-      return {
-        ok: "positive",
-        warn: "warning",
-        error: "negative",
-        running: "info",
-        pending: "grey",
-      }[status] || "grey";
-    },
-    humanBytes(n) {
-      const v = Number(n) || 0;
-      if (v < 1024) return `${v} B`;
-      const units = ["KB", "MB", "GB", "TB"];
-      let i = -1;
-      let x = v;
-      do { x /= 1024; i++; } while (x >= 1024 && i < units.length - 1);
-      return `${x.toFixed(x >= 10 ? 0 : 1)} ${units[i]}`;
-    },
-    humanAge(h) {
-      if (h === null || h === undefined) return "never";
-      if (h < 1) return `${Math.round(h * 60)}m ago`;
-      if (h < 48) return `${Math.round(h)}h ago`;
-      return `${Math.round(h / 24)}d ago`;
     },
   },
 };

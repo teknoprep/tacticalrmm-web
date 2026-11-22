@@ -1,0 +1,158 @@
+<template>
+  <div>
+    <div class="row items-center q-gutter-sm q-mb-xs">
+      <q-btn dense flat icon="refresh" @click="load"><q-tooltip>Refresh</q-tooltip></q-btn>
+      <q-btn-toggle
+        v-model="status"
+        dense
+        no-caps
+        flat
+        toggle-color="primary"
+        :options="[
+          { label: 'All', value: '' },
+          { label: 'Errors', value: 'error' },
+          { label: 'Warnings', value: 'warn' },
+          { label: 'Running', value: 'running' },
+          { label: 'Queued', value: 'pending' },
+        ]"
+        @update:model-value="load"
+      />
+    </div>
+    <q-table
+      dense
+      flat
+      :rows="filteredRows"
+      :columns="columns"
+      row-key="id"
+      :loading="loading"
+      :pagination="{ rowsPerPage: 50 }"
+      no-data-label="No backup runs recorded for this scope"
+    >
+      <template v-slot:body-cell-host="props">
+        <q-td :props="props">
+          <div class="text-weight-medium">{{ props.row.host }}</div>
+          <div class="text-caption text-grey-7">{{ props.row.client_name }} / {{ props.row.site_name }}</div>
+        </q-td>
+      </template>
+      <template v-slot:body-cell-status="props">
+        <q-td :props="props">
+          <q-badge :color="runColor(props.row.status)" :label="props.row.status" />
+          <q-badge v-if="props.row.trigger !== 'schedule'" outline color="grey" class="q-ml-xs" :label="props.row.trigger" />
+        </q-td>
+      </template>
+      <template v-slot:body-cell-when="props">
+        <q-td :props="props">
+          <span :class="props.row.age_hours > stale ? 'text-orange' : ''">{{ humanAge(props.row.age_hours) }}</span>
+          <div class="text-caption text-grey-7" v-if="props.row.duration_seconds">
+            took {{ humanDuration(props.row.duration_seconds) }}
+          </div>
+        </q-td>
+      </template>
+      <template v-slot:body-cell-data="props">
+        <q-td :props="props">
+          {{ humanBytes(props.row.bytes_added) }}
+          <span class="text-caption text-grey-7">of {{ humanBytes(props.row.total_bytes) }}</span>
+          <div class="text-caption text-grey-7" v-if="props.row.snapshots">
+            {{ props.row.snapshots }} restore points
+          </div>
+        </q-td>
+      </template>
+      <template v-slot:body-cell-message="props">
+        <q-td :props="props">
+          <div
+            class="text-caption ellipsis"
+            style="max-width: 420px"
+            :class="props.row.status === 'error' ? 'text-negative' : 'text-grey-8'"
+          >
+            {{ props.row.message }}
+          </div>
+        </q-td>
+      </template>
+      <template v-slot:body-cell-actions="props">
+        <q-td :props="props" auto-width>
+          <q-btn dense flat size="sm" icon="article" @click="showLog(props.row)">
+            <q-tooltip>Log</q-tooltip>
+          </q-btn>
+        </q-td>
+      </template>
+    </q-table>
+  </div>
+</template>
+
+<script>
+import { fetchBackupRuns } from "@/api/backup";
+import { humanAge, humanBytes, humanDuration, runColor } from "@/components/backup/backupFormat";
+import BackupLogDialog from "@/components/backup/BackupLogDialog.vue";
+
+export default {
+  name: "BackupRuns",
+  props: {
+    client: { type: [String, Number], default: null },
+    site: { type: [String, Number], default: null },
+    search: { type: String, default: "" },
+    stale: { type: Number, default: 50 },
+  },
+  data() {
+    return {
+      loading: false,
+      status: "",
+      rows: [],
+      columns: [
+        { name: "host", label: "Host", field: "host", align: "left", sortable: true },
+        { name: "policy_name", label: "Job", field: "policy_name", align: "left", sortable: true },
+        { name: "status", label: "Status", field: "status", align: "left", sortable: true },
+        { name: "when", label: "When", field: "age_hours", align: "left", sortable: true },
+        { name: "data", label: "Added", field: "bytes_added", align: "left", sortable: true },
+        { name: "backend_name", label: "Location", field: "backend_name", align: "left", sortable: true },
+        { name: "message", label: "Result", field: "message", align: "left" },
+        { name: "actions", label: "", field: "id", align: "right" },
+      ],
+    };
+  },
+  computed: {
+    filteredRows() {
+      const q = (this.search || "").trim().toLowerCase();
+      if (!q) return this.rows;
+      return this.rows.filter((r) =>
+        [r.host, r.client_name, r.site_name, r.policy_name, r.status, r.backend_name, r.message]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(q))
+      );
+    },
+  },
+  watch: {
+    client() {
+      this.load();
+    },
+    site() {
+      this.load();
+    },
+  },
+  mounted() {
+    this.load();
+  },
+  methods: {
+    humanAge,
+    humanBytes,
+    humanDuration,
+    runColor,
+    async load() {
+      this.loading = true;
+      const p = {};
+      if (this.site) p.site = this.site;
+      else if (this.client) p.client = this.client;
+      if (this.status) p.status = this.status;
+      try {
+        this.rows = await fetchBackupRuns(p);
+      } catch (e) {
+        this.rows = [];
+      } finally {
+        this.loading = false;
+      }
+    },
+    showLog(row) {
+      this.$q.dialog({ component: BackupLogDialog, componentProps: { runId: row.id, title: row.host } });
+    },
+  },
+};
+</script>
