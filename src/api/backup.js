@@ -63,6 +63,11 @@ export async function deleteBackupStorage(id) {
 }
 
 // hosts
+export async function fetchBackupPolicy(id) {
+  const { data } = await axios.get(`${baseUrl}/policies/${id}/`);
+  return data;
+}
+
 export async function fetchBackupHosts(params = {}) {
   const { data } = await axios.get(`${baseUrl}/hosts/`, { params });
   return data;

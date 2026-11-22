@@ -22,12 +22,14 @@
     <q-table
       dense
       flat
+      class="bk-rows"
       :rows="filteredRows"
       :columns="columns"
       row-key="id"
       :loading="loading"
       :pagination="{ rowsPerPage: 50 }"
       no-data-label="No backup locations yet — add one, then create a backup job that uses it"
+      @row-dblclick="(e, row) => rowDblClickTarget(e) && edit(row)"
     >
       <template v-slot:body-cell-name="props">
         <q-td :props="props">
@@ -104,7 +106,10 @@
 
 <script>
 import { fetchBackupStorage, deleteBackupStorage } from "@/api/backup";
-import { providerIcon } from "@/components/backup/backupFormat";
+import {
+  providerIcon,
+  rowDblClickTarget,
+} from "@/components/backup/backupFormat";
 import BackupLocationForm from "@/components/backup/BackupLocationForm.vue";
 
 export default {
@@ -179,6 +184,7 @@ export default {
     this.load();
   },
   methods: {
+    rowDblClickTarget,
     providerIcon,
     async load() {
       this.loading = true;

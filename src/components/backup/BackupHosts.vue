@@ -36,9 +36,11 @@
     <q-table
       dense
       flat
+      class="bk-rows"
       :rows="filteredRows"
       :columns="columns"
       row-key="agent_id"
+      @row-dblclick="(e, row) => rowDblClickTarget(e) && edit(row)"
       selection="multiple"
       v-model:selected="selected"
       :loading="loading"
@@ -77,7 +79,9 @@
             :key="j.id"
             dense
             square
+            clickable
             :class="{ 'text-strike': !j.enabled }"
+            @dblclick.stop="openJob(j.id)"
           >
             <q-icon
               :name="healthIcon(j.enabled ? j.health : 'disabled')"
@@ -87,7 +91,9 @@
             />
             {{ j.name }}
             <q-tooltip>{{
-              j.enabled ? `${j.name}: ${j.health}` : `${j.name}: job disabled`
+              (j.enabled
+                ? `${j.name}: ${j.health}`
+                : `${j.name}: job disabled`) + " — double-click to edit the job"
             }}</q-tooltip>
           </q-chip>
         </q-td>
@@ -156,13 +162,19 @@
 </template>
 
 <script>
-import { fetchBackupHosts, runBackupNow } from "@/api/backup";
+import {
+  fetchBackupHosts,
+  fetchBackupPolicy,
+  runBackupNow,
+} from "@/api/backup";
 import {
   humanAge,
   humanBytes,
   healthColor,
   healthIcon,
+  rowDblClickTarget,
 } from "@/components/backup/backupFormat";
+import BackupJobForm from "@/components/backup/BackupJobForm.vue";
 import BackupHostForm from "@/components/backup/BackupHostForm.vue";
 import BackupLogDialog from "@/components/backup/BackupLogDialog.vue";
 
@@ -261,6 +273,27 @@ export default {
     humanBytes,
     healthColor,
     healthIcon,
+    rowDblClickTarget,
+    async openJob(id) {
+      let job;
+      try {
+        job = await fetchBackupPolicy(id);
+      } catch (e) {
+        return; // the interceptor reports it
+      }
+      this.$q
+        .dialog({
+          component: BackupJobForm,
+          componentProps: {
+            job,
+            defaultClient: this.client ? Number(this.client) : null,
+          },
+        })
+        .onOk(() => {
+          this.load();
+          this.$emit("changed");
+        });
+    },
     params() {
       const p = {};
       if (this.site) p.site = this.site;

@@ -96,3 +96,18 @@ export const PROVIDERS = [
 export function providerIcon(p) {
   return (PROVIDERS.find((x) => x.value === p) || {}).icon || "storage";
 }
+
+// Double-click on a table row opens that row's editor. Clicks that land on a control inside
+// the row (buttons, checkboxes, chips, links) keep their own meaning, and the word the browser
+// selects on a double-click is cleared.
+export function rowDblClickTarget(evt) {
+  const t = evt && evt.target;
+  if (
+    t &&
+    t.closest &&
+    t.closest("button, .q-btn, .q-checkbox, .q-chip, .q-toggle, a, input")
+  )
+    return false;
+  if (window.getSelection) window.getSelection().removeAllRanges();
+  return true;
+}

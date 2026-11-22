@@ -26,6 +26,8 @@
       :rows="filteredRows"
       :columns="columns"
       row-key="id"
+      class="bk-rows"
+      @row-dblclick="(e, row) => rowDblClickTarget(e) && showLog(row)"
       :loading="loading"
       :pagination="{ rowsPerPage: 50 }"
       no-data-label="No backup runs recorded for this scope"
@@ -109,6 +111,7 @@ import {
   humanBytes,
   humanDuration,
   runColor,
+  rowDblClickTarget,
 } from "@/components/backup/backupFormat";
 import BackupLogDialog from "@/components/backup/BackupLogDialog.vue";
 
@@ -204,6 +207,7 @@ export default {
     this.load();
   },
   methods: {
+    rowDblClickTarget,
     humanAge,
     humanBytes,
     humanDuration,

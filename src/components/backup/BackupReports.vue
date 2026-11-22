@@ -50,6 +50,8 @@
       :rows="problems"
       :columns="problemCols"
       row-key="key"
+      class="bk-rows"
+      @row-dblclick="(e, row) => rowDblClickTarget(e) && editHost(row)"
       :loading="loading"
       :pagination="{ rowsPerPage: 15 }"
       no-data-label="Nothing needs attention — every host in a job has a current, verified backup"
@@ -164,7 +166,9 @@
       :rows="rules"
       :columns="ruleCols"
       row-key="id"
+      class="bk-rows"
       :loading="loadingRules"
+      @row-dblclick="(e, row) => rowDblClickTarget(e) && editRule(row)"
       hide-pagination
       :pagination="{ rowsPerPage: 0 }"
       no-data-label="Nobody is emailed about backups yet — add a report"
@@ -251,12 +255,15 @@ import {
   fetchBackupNotify,
   deleteBackupNotify,
   sendBackupNotify,
+  fetchBackupHosts,
 } from "@/api/backup";
 import {
   healthColor,
   humanBytes,
   DAYS,
+  rowDblClickTarget,
 } from "@/components/backup/backupFormat";
+import BackupHostForm from "@/components/backup/BackupHostForm.vue";
 import BackupNotifyForm from "@/components/backup/BackupNotifyForm.vue";
 
 export default {
@@ -480,6 +487,20 @@ export default {
       } finally {
         this.downloading = false;
       }
+    },
+    rowDblClickTarget,
+    async editHost(problem) {
+      let host;
+      try {
+        const hosts = await fetchBackupHosts(this.params);
+        host = hosts.find((h) => h.agent_id === problem.agent_id);
+      } catch (e) {
+        return; // the interceptor reports it
+      }
+      if (!host) return;
+      this.$q
+        .dialog({ component: BackupHostForm, componentProps: { host } })
+        .onOk(() => this.load());
     },
     editRule(row) {
       this.$q

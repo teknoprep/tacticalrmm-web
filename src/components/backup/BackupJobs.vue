@@ -22,12 +22,14 @@
     <q-table
       dense
       flat
+      class="bk-rows"
       :rows="filteredRows"
       :columns="columns"
       row-key="id"
       :loading="loading"
       :pagination="{ rowsPerPage: 50 }"
       no-data-label="No backup jobs yet — add a location first, then a job"
+      @row-dblclick="(e, row) => rowDblClickTarget(e) && edit(row)"
     >
       <template v-slot:body-cell-name="props">
         <q-td :props="props">
@@ -125,6 +127,7 @@ import {
   healthColor,
   providerIcon,
   scheduleText,
+  rowDblClickTarget,
 } from "@/components/backup/backupFormat";
 import BackupJobForm from "@/components/backup/BackupJobForm.vue";
 
@@ -203,6 +206,7 @@ export default {
     this.load();
   },
   methods: {
+    rowDblClickTarget,
     healthColor,
     providerIcon,
     scheduleText,
