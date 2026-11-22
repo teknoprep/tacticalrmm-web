@@ -4,7 +4,9 @@
       <div class="col" v-for="c in cards" :key="c.label">
         <q-card flat bordered>
           <q-card-section class="q-py-xs">
-            <div class="text-caption text-grey-7 text-uppercase">{{ c.label }}</div>
+            <div class="text-caption bk-muted text-uppercase">
+              {{ c.label }}
+            </div>
             <div class="text-h6" :class="c.cls">{{ c.value }}</div>
           </q-card-section>
         </q-card>
@@ -19,7 +21,7 @@
       align="left"
       active-color="primary"
       indicator-color="primary"
-      class="text-grey-8"
+      class="bk-muted"
     >
       <q-tab name="hosts" icon="dns" label="Hosts" />
       <q-tab name="jobs" icon="event_repeat" label="Backup Jobs" />
@@ -31,16 +33,31 @@
 
     <q-tab-panels v-model="sub" keep-alive animated class="q-pt-sm">
       <q-tab-panel name="hosts" class="q-pa-none">
-        <BackupHosts :client="client" :site="site" :search="search" @changed="refresh" />
+        <BackupHosts
+          :client="client"
+          :site="site"
+          :search="search"
+          @changed="refresh"
+        />
       </q-tab-panel>
       <q-tab-panel name="jobs" class="q-pa-none">
-        <BackupJobs :client="client" :site="site" :search="search" @changed="refresh" />
+        <BackupJobs
+          :client="client"
+          :site="site"
+          :search="search"
+          @changed="refresh"
+        />
       </q-tab-panel>
       <q-tab-panel name="locations" class="q-pa-none">
         <BackupLocations :client="client" :search="search" @changed="refresh" />
       </q-tab-panel>
       <q-tab-panel name="history" class="q-pa-none">
-        <BackupRuns :client="client" :site="site" :search="search" :stale="summary.stale_after_hours" />
+        <BackupRuns
+          :client="client"
+          :site="site"
+          :search="search"
+          :stale="summary.stale_after_hours"
+        />
       </q-tab-panel>
       <q-tab-panel name="reports" class="q-pa-none">
         <BackupReports :client="client" :site="site" :search="search" />
@@ -59,7 +76,13 @@ import BackupReports from "@/components/backup/BackupReports.vue";
 
 export default {
   name: "BackupTable",
-  components: { BackupHosts, BackupJobs, BackupLocations, BackupRuns, BackupReports },
+  components: {
+    BackupHosts,
+    BackupJobs,
+    BackupLocations,
+    BackupRuns,
+    BackupReports,
+  },
   props: {
     client: { type: [String, Number], default: null },
     site: { type: [String, Number], default: null },
@@ -85,9 +108,21 @@ export default {
       const s = this.summary;
       return [
         { label: "Hosts in a job", value: s.hosts, cls: "" },
-        { label: "Protected", value: s.protected, cls: s.protected ? "text-positive" : "" },
-        { label: `Stale (>${s.stale_after_hours}h)`, value: s.stale, cls: s.stale ? "text-orange" : "" },
-        { label: "Failing", value: s.failing, cls: s.failing ? "text-negative" : "" },
+        {
+          label: "Protected",
+          value: s.protected,
+          cls: s.protected ? "text-positive" : "",
+        },
+        {
+          label: `Stale (>${s.stale_after_hours}h)`,
+          value: s.stale,
+          cls: s.stale ? "text-orange" : "",
+        },
+        {
+          label: "Failing",
+          value: s.failing,
+          cls: s.failing ? "text-negative" : "",
+        },
         { label: "Jobs", value: s.jobs, cls: "" },
         { label: "Locations", value: s.locations, cls: "" },
       ];
@@ -121,3 +156,5 @@ export default {
   },
 };
 </script>
+
+<style lang="sass" src="./backupForm.sass"></style>

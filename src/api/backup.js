@@ -14,7 +14,10 @@ export async function fetchBackupRuns(params = {}) {
 }
 
 export async function runBackupNow(policy, agentIds) {
-  const { data } = await axios.post(`${baseUrl}/runs/`, { policy, agent_ids: agentIds });
+  const { data } = await axios.post(`${baseUrl}/runs/`, {
+    policy,
+    agent_ids: agentIds,
+  });
   return data;
 }
 
@@ -66,7 +69,9 @@ export async function fetchBackupHosts(params = {}) {
 }
 
 export async function saveBackupHostJobs(agentId, jobIds) {
-  const { data } = await axios.put(`${baseUrl}/hosts/${agentId}/`, { jobs: jobIds });
+  const { data } = await axios.put(`${baseUrl}/hosts/${agentId}/`, {
+    jobs: jobIds,
+  });
   return data;
 }
 

@@ -7,14 +7,26 @@
         <q-btn dense flat icon="close" v-close-popup />
       </q-bar>
       <q-form @submit="submit">
-        <q-card-section class="q-gutter-sm" style="max-height: 75vh; overflow: auto">
-          <q-input outlined dense v-model="state.name" label="Name" :rules="[req]" />
+        <q-card-section
+          class="bk-form"
+          style="max-height: 75vh; overflow: auto"
+        >
+          <q-input
+            outlined
+            stack-label
+            dense
+            v-model="state.name"
+            label="Name"
+            hide-bottom-space
+            :rules="[req]"
+          />
 
-          <div class="text-subtitle2">Scope</div>
-          <div class="row q-col-gutter-sm">
+          <div class="bk-heading">Scope</div>
+          <div class="row q-col-gutter-x-sm">
             <q-select
               class="col-6"
               outlined
+              stack-label
               dense
               v-model="state.client"
               :options="clientOptions"
@@ -26,6 +38,7 @@
             <q-select
               class="col-6"
               outlined
+              stack-label
               dense
               v-model="state.site"
               :options="siteOptions"
@@ -35,10 +48,11 @@
               :disable="!state.client"
             />
           </div>
-          <div class="row q-col-gutter-sm">
+          <div class="row q-col-gutter-x-sm">
             <q-select
               class="col-6"
               outlined
+              stack-label
               dense
               v-model="state.os_target"
               :options="osOptions"
@@ -49,6 +63,7 @@
             <q-select
               class="col-6"
               outlined
+              stack-label
               dense
               v-model="state.target_mode"
               :options="modeOptions"
@@ -59,16 +74,21 @@
             />
           </div>
 
-          <div class="text-subtitle2 q-pt-sm">Location</div>
+          <div class="bk-heading">Location</div>
           <q-select
             outlined
+            stack-label
             dense
             v-model="state.backend"
             :options="backendOptions"
             emit-value
             map-options
             label="Backup location"
-            :rules="[(v) => !!v || 'Pick a location (add one on the Backup Locations tab)']"
+            hide-bottom-space
+            :rules="[
+              (v) =>
+                !!v || 'Pick a location (add one on the Backup Locations tab)',
+            ]"
           >
             <template v-slot:option="scope">
               <q-item v-bind="scope.itemProps">
@@ -80,45 +100,59 @@
             </template>
           </q-select>
 
-          <div class="text-subtitle2 q-pt-sm">What to back up</div>
-          <div class="row q-col-gutter-sm">
-            <div class="col-6" v-if="state.os_target !== 'windows'">
+          <div class="bk-heading">What to back up</div>
+          <div class="row q-col-gutter-x-sm">
+            <div
+              class="bk-stack"
+              :class="state.os_target === 'linux' ? 'col-12' : 'col-6'"
+              v-if="state.os_target !== 'windows'"
+            >
               <q-input
                 outlined
+                stack-label
                 dense
                 autogrow
                 type="textarea"
+                input-style="min-height: 4.5em"
                 v-model="text.paths"
                 label="Linux paths (one per line)"
                 placeholder="/etc&#10;/home&#10;/srv&#10;/var/lib/docker/volumes"
               />
               <q-input
-                class="q-mt-sm"
                 outlined
+                stack-label
                 dense
                 autogrow
                 type="textarea"
+                input-style="min-height: 4.5em"
                 v-model="text.excludes"
                 label="Linux excludes"
                 placeholder="*.tmp&#10;/var/cache"
               />
             </div>
-            <div class="col-6" v-if="state.os_target !== 'linux'">
+            <div
+              class="bk-stack"
+              :class="state.os_target === 'windows' ? 'col-12' : 'col-6'"
+              v-if="state.os_target !== 'linux'"
+            >
               <q-input
                 outlined
+                stack-label
                 dense
                 autogrow
                 type="textarea"
+                input-style="min-height: 4.5em"
                 v-model="text.windows_paths"
                 label="Windows paths (one per line)"
                 placeholder="C:\Users&#10;D:\Shares"
               />
               <q-input
-                class="q-mt-sm"
                 outlined
+                stack-label
                 dense
                 autogrow
                 type="textarea"
+                input-style="min-height: 4.5em"
                 v-model="text.windows_excludes"
                 label="Windows excludes"
                 placeholder="*.tmp&#10;C:\Users\*\AppData\Local\Temp"
@@ -126,20 +160,25 @@
             </div>
           </div>
 
-          <div class="text-subtitle2 q-pt-sm">When</div>
-          <div class="row q-col-gutter-sm items-center">
+          <div class="bk-heading">When</div>
+          <div class="row q-col-gutter-x-sm items-start">
             <q-input
               class="col-3"
               outlined
+              stack-label
               dense
               v-model="state.schedule_time"
               label="Start (HH:MM)"
               mask="##:##"
-              :rules="[(v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) || 'HH:MM, 24h']"
+              hide-bottom-space
+              :rules="[
+                (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) || 'HH:MM, 24h',
+              ]"
             />
             <q-select
               class="col-5"
               outlined
+              stack-label
               dense
               v-model="state.timezone"
               :options="tzFiltered"
@@ -151,6 +190,7 @@
             <q-input
               class="col-4"
               outlined
+              stack-label
               dense
               v-model.number="jitterMin"
               type="number"
@@ -158,7 +198,7 @@
               label="Spread starts over (min)"
             />
           </div>
-          <div>
+          <div class="bk-days">
             <q-btn-toggle
               v-model="dayPreset"
               dense
@@ -176,21 +216,48 @@
               v-for="(d, i) in DAYS"
               :key="d"
               dense
-              class="q-ml-sm"
               :label="d"
               :model-value="state.schedule_days.includes(i)"
               @update:model-value="toggleDay(i, $event)"
             />
           </div>
 
-          <div class="text-subtitle2 q-pt-sm">Keep</div>
-          <div class="row q-col-gutter-sm">
-            <q-input class="col-3" outlined dense v-model.number="state.keep_daily" type="number" min="0" label="Daily" />
-            <q-input class="col-3" outlined dense v-model.number="state.keep_weekly" type="number" min="0" label="Weekly" />
-            <q-input class="col-3" outlined dense v-model.number="state.keep_monthly" type="number" min="0" label="Monthly" />
+          <div class="bk-heading">Keep</div>
+          <div class="row q-col-gutter-x-sm">
             <q-input
               class="col-3"
               outlined
+              stack-label
+              dense
+              v-model.number="state.keep_daily"
+              type="number"
+              min="0"
+              label="Daily"
+            />
+            <q-input
+              class="col-3"
+              outlined
+              stack-label
+              dense
+              v-model.number="state.keep_weekly"
+              type="number"
+              min="0"
+              label="Weekly"
+            />
+            <q-input
+              class="col-3"
+              outlined
+              stack-label
+              dense
+              v-model.number="state.keep_monthly"
+              type="number"
+              min="0"
+              label="Monthly"
+            />
+            <q-input
+              class="col-3"
+              outlined
+              stack-label
               dense
               v-model.number="state.timeout_minutes"
               type="number"
@@ -198,15 +265,27 @@
               label="Timeout (min)"
             />
           </div>
-          <div class="text-caption text-grey-7">
-            Every restore point is a full, self-contained backup (deduplicated). Pruning and a sample
-            read-back check run on Sundays.
+          <div class="bk-note">
+            Every restore point is a full, self-contained backup (deduplicated).
+            Pruning and a sample read-back check run on Sundays.
           </div>
-          <q-toggle v-model="state.enabled" label="Enabled" />
+          <q-toggle
+            dense
+            class="self-start"
+            v-model="state.enabled"
+            label="Enabled"
+          />
         </q-card-section>
         <q-card-actions align="right">
           <q-btn dense flat label="Cancel" v-close-popup />
-          <q-btn dense flat label="Save" color="primary" type="submit" :loading="saving" />
+          <q-btn
+            dense
+            flat
+            label="Save"
+            color="primary"
+            type="submit"
+            :loading="saving"
+          />
         </q-card-actions>
       </q-form>
     </q-card>
@@ -230,7 +309,13 @@ function allTimezones() {
   try {
     return Intl.supportedValuesOf("timeZone");
   } catch (e) {
-    return ["UTC", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles"];
+    return [
+      "UTC",
+      "America/New_York",
+      "America/Chicago",
+      "America/Denver",
+      "America/Los_Angeles",
+    ];
   }
 }
 
@@ -256,8 +341,13 @@ export default {
       target_agents: j.target_agents || [],
       exclude_agents: j.exclude_agents || [],
       schedule_time: j.schedule_time || "22:00",
-      schedule_days: j.schedule_days ? [...j.schedule_days] : [0, 1, 2, 3, 4, 5, 6],
-      timezone: j.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York",
+      schedule_days: j.schedule_days
+        ? [...j.schedule_days]
+        : [0, 1, 2, 3, 4, 5, 6],
+      timezone:
+        j.timezone ||
+        Intl.DateTimeFormat().resolvedOptions().timeZone ||
+        "America/New_York",
       jitter_seconds: j.jitter_seconds ?? 1800,
       timeout_minutes: j.timeout_minutes || 360,
       keep_daily: j.keep_daily ?? 14,
@@ -266,17 +356,35 @@ export default {
       enabled: j.enabled === undefined ? true : j.enabled,
     });
     const text = ref({
-      paths: (j.paths || ["/etc", "/home", "/root", "/srv", "/opt", "/var/lib/docker/volumes"]).join("\n"),
+      paths: (
+        j.paths || [
+          "/etc",
+          "/home",
+          "/root",
+          "/srv",
+          "/opt",
+          "/var/lib/docker/volumes",
+        ]
+      ).join("\n"),
       excludes: (j.excludes || ["*.tmp", "/var/cache", "/var/tmp"]).join("\n"),
       windows_paths: (j.windows_paths || ["C:\\Users"]).join("\n"),
       windows_excludes: (
-        j.windows_excludes || ["*.tmp", "C:\\Users\\*\\AppData\\Local\\Temp", "pagefile.sys", "hiberfil.sys"]
+        j.windows_excludes || [
+          "*.tmp",
+          "C:\\Users\\*\\AppData\\Local\\Temp",
+          "pagefile.sys",
+          "hiberfil.sys",
+        ]
       ).join("\n"),
     });
     const jitterMin = ref(Math.round(state.value.jitter_seconds / 60));
     const days = state.value.schedule_days;
     const dayPreset = ref(
-      days.length === 7 ? "all" : days.length === 5 && days.every((d) => d < 5) ? "weekdays" : "custom"
+      days.length === 7
+        ? "all"
+        : days.length === 5 && days.every((d) => d < 5)
+          ? "weekdays"
+          : "custom",
     );
 
     const clients = ref([]);
@@ -298,12 +406,14 @@ export default {
     });
     const backendOptions = computed(() =>
       backends.value
-        .filter((b) => b.enabled && (!b.client || b.client === state.value.client))
+        .filter(
+          (b) => b.enabled && (!b.client || b.client === state.value.client),
+        )
         .map((b) => ({
           label: `${b.name}${b.client ? "" : " (global)"}`,
           caption: `${b.provider_display} · ${b.display}`,
           value: b.id,
-        }))
+        })),
     );
     const osOptions = [
       { label: "Linux and Windows", value: "any" },
@@ -324,7 +434,8 @@ export default {
     function onClient() {
       state.value.site = null;
       const b = backends.value.find((x) => x.id === state.value.backend);
-      if (b && b.client && b.client !== state.value.client) state.value.backend = null;
+      if (b && b.client && b.client !== state.value.client)
+        state.value.backend = null;
     }
     function toggleDay(i, on) {
       const s = new Set(state.value.schedule_days);
@@ -340,10 +451,14 @@ export default {
     function filterTz(val, update) {
       update(() => {
         const n = val.toLowerCase();
-        tzFiltered.value = n ? tzAll.filter((t) => t.toLowerCase().includes(n)) : tzAll;
+        tzFiltered.value = n
+          ? tzAll.filter((t) => t.toLowerCase().includes(n))
+          : tzAll;
       });
     }
-    const req = (v) => (v !== null && v !== undefined && String(v).trim().length > 0) || "*Required";
+    const req = (v) =>
+      (v !== null && v !== undefined && String(v).trim().length > 0) ||
+      "*Required";
 
     async function submit() {
       saving.value = true;
@@ -391,3 +506,5 @@ export default {
   },
 };
 </script>
+
+<style lang="sass" src="./backupForm.sass"></style>

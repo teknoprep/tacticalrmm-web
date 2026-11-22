@@ -1,11 +1,22 @@
 <template>
   <div>
     <div class="row items-center q-gutter-sm q-mb-xs">
-      <q-btn dense flat icon="refresh" @click="load"><q-tooltip>Refresh</q-tooltip></q-btn>
-      <q-btn dense flat no-caps color="primary" icon="add" label="Add location" @click="edit(null)" />
+      <q-btn dense flat icon="refresh" @click="load"
+        ><q-tooltip>Refresh</q-tooltip></q-btn
+      >
+      <q-btn
+        dense
+        flat
+        no-caps
+        color="primary"
+        icon="add"
+        label="Add location"
+        @click="edit(null)"
+      />
       <q-space />
-      <span class="text-caption text-grey-7">
-        Where backups are stored. A location belongs to one client, or is global (superusers only).
+      <span class="text-caption bk-muted">
+        Where backups are stored. A location belongs to one client, or is global
+        (superusers only).
       </span>
     </div>
     <q-table
@@ -20,19 +31,30 @@
     >
       <template v-slot:body-cell-name="props">
         <q-td :props="props">
-          <q-icon :name="providerIcon(props.row.provider)" size="xs" class="q-mr-xs" />
+          <q-icon
+            :name="providerIcon(props.row.provider)"
+            size="xs"
+            class="q-mr-xs"
+          />
           <span class="text-weight-medium">{{ props.row.name }}</span>
-          <q-badge v-if="!props.row.enabled" color="grey" label="disabled" class="q-ml-xs" />
+          <q-badge
+            v-if="!props.row.enabled"
+            color="grey-7"
+            label="disabled"
+            class="q-ml-xs"
+          />
         </q-td>
       </template>
       <template v-slot:body-cell-client_name="props">
         <q-td :props="props">
           <span v-if="props.row.client_name">{{ props.row.client_name }}</span>
-          <span v-else class="text-grey-7">global</span>
+          <span v-else class="bk-muted">global</span>
         </q-td>
       </template>
       <template v-slot:body-cell-display="props">
-        <q-td :props="props"><code>{{ props.row.display }}</code></q-td>
+        <q-td :props="props"
+          ><code>{{ props.row.display }}</code></q-td
+        >
       </template>
       <template v-slot:body-cell-secret="props">
         <q-td :props="props">
@@ -41,20 +63,37 @@
             :color="props.row.has_secret ? 'positive' : 'grey'"
             size="xs"
           >
-            <q-tooltip>{{ props.row.has_secret ? "Credential stored (encrypted)" : "No credential stored" }}</q-tooltip>
+            <q-tooltip>{{
+              props.row.has_secret
+                ? "Credential stored (encrypted)"
+                : "No credential stored"
+            }}</q-tooltip>
           </q-icon>
           <span class="q-ml-xs text-caption">{{ props.row.username }}</span>
         </q-td>
       </template>
       <template v-slot:body-cell-bandwidth_kbps="props">
         <q-td :props="props">
-          {{ props.row.bandwidth_kbps ? `${props.row.bandwidth_kbps} KiB/s` : "unlimited" }}
+          {{
+            props.row.bandwidth_kbps
+              ? `${props.row.bandwidth_kbps} KiB/s`
+              : "unlimited"
+          }}
         </q-td>
       </template>
       <template v-slot:body-cell-actions="props">
         <q-td :props="props" auto-width>
-          <q-btn dense flat size="sm" icon="edit" @click="edit(props.row)"><q-tooltip>Edit</q-tooltip></q-btn>
-          <q-btn dense flat size="sm" icon="delete" color="negative" @click="remove(props.row)">
+          <q-btn dense flat size="sm" icon="edit" @click="edit(props.row)"
+            ><q-tooltip>Edit</q-tooltip></q-btn
+          >
+          <q-btn
+            dense
+            flat
+            size="sm"
+            icon="delete"
+            color="negative"
+            @click="remove(props.row)"
+          >
             <q-tooltip>Delete</q-tooltip>
           </q-btn>
         </q-td>
@@ -80,13 +119,42 @@ export default {
       loading: false,
       rows: [],
       columns: [
-        { name: "name", label: "Name", field: "name", align: "left", sortable: true },
-        { name: "provider_display", label: "Type", field: "provider_display", align: "left", sortable: true },
-        { name: "client_name", label: "Client", field: "client_name", align: "left", sortable: true },
+        {
+          name: "name",
+          label: "Name",
+          field: "name",
+          align: "left",
+          sortable: true,
+        },
+        {
+          name: "provider_display",
+          label: "Type",
+          field: "provider_display",
+          align: "left",
+          sortable: true,
+        },
+        {
+          name: "client_name",
+          label: "Client",
+          field: "client_name",
+          align: "left",
+          sortable: true,
+        },
         { name: "display", label: "Where", field: "display", align: "left" },
         { name: "secret", label: "Login", field: "username", align: "left" },
-        { name: "bandwidth_kbps", label: "Upload limit", field: "bandwidth_kbps", align: "left" },
-        { name: "jobs", label: "Jobs", field: "jobs", align: "left", sortable: true },
+        {
+          name: "bandwidth_kbps",
+          label: "Upload limit",
+          field: "bandwidth_kbps",
+          align: "left",
+        },
+        {
+          name: "jobs",
+          label: "Jobs",
+          field: "jobs",
+          align: "left",
+          sortable: true,
+        },
         { name: "actions", label: "", field: "id", align: "right" },
       ],
     };
@@ -98,7 +166,7 @@ export default {
       return this.rows.filter((r) =>
         [r.name, r.provider_display, r.client_name, r.display, r.username]
           .filter(Boolean)
-          .some((v) => String(v).toLowerCase().includes(q))
+          .some((v) => String(v).toLowerCase().includes(q)),
       );
     },
   },
@@ -115,7 +183,9 @@ export default {
     async load() {
       this.loading = true;
       try {
-        this.rows = await fetchBackupStorage(this.client ? { client: this.client } : {});
+        this.rows = await fetchBackupStorage(
+          this.client ? { client: this.client } : {},
+        );
       } catch (e) {
         this.rows = [];
       } finally {
@@ -126,7 +196,10 @@ export default {
       this.$q
         .dialog({
           component: BackupLocationForm,
-          componentProps: { location: row, defaultClient: this.client ? Number(this.client) : null },
+          componentProps: {
+            location: row,
+            defaultClient: this.client ? Number(this.client) : null,
+          },
         })
         .onOk(() => {
           this.load();
@@ -146,7 +219,10 @@ export default {
         .onOk(async () => {
           try {
             await deleteBackupStorage(row.id);
-            this.$q.notify({ type: "positive", message: `${row.name} deleted` });
+            this.$q.notify({
+              type: "positive",
+              message: `${row.name} deleted`,
+            });
             this.load();
             this.$emit("changed");
           } catch (e) {
@@ -157,3 +233,5 @@ export default {
   },
 };
 </script>
+
+<style lang="sass" src="./backupForm.sass"></style>

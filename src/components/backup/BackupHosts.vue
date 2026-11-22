@@ -1,8 +1,15 @@
 <template>
   <div>
     <div class="row items-center q-gutter-sm q-mb-xs">
-      <q-btn dense flat icon="refresh" @click="load"><q-tooltip>Refresh</q-tooltip></q-btn>
-      <q-toggle dense v-model="showAll" label="Show workstations too" @update:model-value="load" />
+      <q-btn dense flat icon="refresh" @click="load"
+        ><q-tooltip>Refresh</q-tooltip></q-btn
+      >
+      <q-toggle
+        dense
+        v-model="showAll"
+        label="Show workstations too"
+        @update:model-value="load"
+      />
       <q-btn-toggle
         v-model="healthFilter"
         dense
@@ -41,7 +48,9 @@
       <template v-slot:body-cell-host="props">
         <q-td :props="props">
           <q-icon
-            :name="props.row.os === 'windows' ? 'mdi-microsoft-windows' : 'mdi-linux'"
+            :name="
+              props.row.os === 'windows' ? 'mdi-microsoft-windows' : 'mdi-linux'
+            "
             size="xs"
             class="q-mr-xs"
           />
@@ -53,29 +62,42 @@
             class="q-ml-xs"
             :label="props.row.agent_status"
           />
-          <div class="text-caption text-grey-7">{{ props.row.client_name }} / {{ props.row.site_name }}</div>
+          <div class="text-caption bk-muted">
+            {{ props.row.client_name }} / {{ props.row.site_name }}
+          </div>
         </q-td>
       </template>
       <template v-slot:body-cell-jobs="props">
         <q-td :props="props">
-          <span v-if="!props.row.jobs.length" class="text-grey-6">not in any job</span>
+          <span v-if="!props.row.jobs.length" class="bk-muted"
+            >not in any job</span
+          >
           <q-chip
             v-for="j in props.row.jobs"
             :key="j.id"
             dense
             square
-            size="sm"
-            :color="j.enabled ? healthColor(j.health) : 'grey'"
-            text-color="white"
-            :label="j.name"
+            :class="{ 'text-strike': !j.enabled }"
           >
-            <q-tooltip>{{ j.enabled ? `${j.name}: ${j.health}` : `${j.name}: job disabled` }}</q-tooltip>
+            <q-icon
+              :name="healthIcon(j.enabled ? j.health : 'disabled')"
+              :color="healthColor(j.enabled ? j.health : 'disabled')"
+              size="1.25em"
+              class="q-mr-xs"
+            />
+            {{ j.name }}
+            <q-tooltip>{{
+              j.enabled ? `${j.name}: ${j.health}` : `${j.name}: job disabled`
+            }}</q-tooltip>
           </q-chip>
         </q-td>
       </template>
       <template v-slot:body-cell-health="props">
         <q-td :props="props">
-          <q-badge :color="healthColor(props.row.health)" :label="props.row.health" />
+          <q-badge
+            :color="healthColor(props.row.health)"
+            :label="props.row.health"
+          />
         </q-td>
       </template>
       <template v-slot:body-cell-last="props">
@@ -84,18 +106,22 @@
             <span :class="props.row.health === 'stale' ? 'text-orange' : ''">
               {{ humanAge(props.row.last_run.age_hours) }}
             </span>
-            <span class="text-caption text-grey-7">
+            <span class="text-caption bk-muted">
               · {{ humanBytes(props.row.last_run.bytes_added) }} added
             </span>
             <div
               class="text-caption ellipsis"
               style="max-width: 380px"
-              :class="props.row.last_run.status === 'error' ? 'text-negative' : 'text-grey-7'"
+              :class="
+                props.row.last_run.status === 'error'
+                  ? 'text-negative'
+                  : 'bk-muted'
+              "
             >
               {{ props.row.last_run.message }}
             </div>
           </template>
-          <span v-else class="text-grey-6">never</span>
+          <span v-else class="bk-muted">never</span>
         </q-td>
       </template>
       <template v-slot:body-cell-actions="props">
@@ -131,7 +157,12 @@
 
 <script>
 import { fetchBackupHosts, runBackupNow } from "@/api/backup";
-import { humanAge, humanBytes, healthColor } from "@/components/backup/backupFormat";
+import {
+  humanAge,
+  humanBytes,
+  healthColor,
+  healthIcon,
+} from "@/components/backup/backupFormat";
 import BackupHostForm from "@/components/backup/BackupHostForm.vue";
 import BackupLogDialog from "@/components/backup/BackupLogDialog.vue";
 
@@ -151,10 +182,34 @@ export default {
       rows: [],
       selected: [],
       columns: [
-        { name: "host", label: "Host", field: "host", align: "left", sortable: true },
-        { name: "client_name", label: "Client", field: "client_name", align: "left", sortable: true },
-        { name: "jobs", label: "Backup jobs", field: (r) => r.jobs.length, align: "left", sortable: true },
-        { name: "health", label: "Health", field: "health", align: "left", sortable: true },
+        {
+          name: "host",
+          label: "Host",
+          field: "host",
+          align: "left",
+          sortable: true,
+        },
+        {
+          name: "client_name",
+          label: "Client",
+          field: "client_name",
+          align: "left",
+          sortable: true,
+        },
+        {
+          name: "jobs",
+          label: "Backup jobs",
+          field: (r) => r.jobs.length,
+          align: "left",
+          sortable: true,
+        },
+        {
+          name: "health",
+          label: "Health",
+          field: "health",
+          align: "left",
+          sortable: true,
+        },
         {
           name: "last",
           label: "Last backup",
@@ -170,11 +225,21 @@ export default {
     filteredRows() {
       const q = (this.search || "").trim().toLowerCase();
       return this.rows.filter((r) => {
-        if (this.healthFilter === "problems" && !["failing", "stale", "never", "warn"].includes(r.health))
+        if (
+          this.healthFilter === "problems" &&
+          !["failing", "stale", "never", "warn"].includes(r.health)
+        )
           return false;
-        if (this.healthFilter === "unprotected" && r.health !== "unprotected") return false;
+        if (this.healthFilter === "unprotected" && r.health !== "unprotected")
+          return false;
         if (!q) return true;
-        return [r.host, r.client_name, r.site_name, r.health, ...r.jobs.map((j) => j.name)]
+        return [
+          r.host,
+          r.client_name,
+          r.site_name,
+          r.health,
+          ...r.jobs.map((j) => j.name),
+        ]
           .filter(Boolean)
           .some((v) => String(v).toLowerCase().includes(q));
       });
@@ -195,6 +260,7 @@ export default {
     humanAge,
     humanBytes,
     healthColor,
+    healthIcon,
     params() {
       const p = {};
       if (this.site) p.site = this.site;
@@ -223,20 +289,27 @@ export default {
         });
     },
     showLog(run) {
-      this.$q.dialog({ component: BackupLogDialog, componentProps: { runId: run.id, title: run.host } });
+      this.$q.dialog({
+        component: BackupLogDialog,
+        componentProps: { runId: run.id, title: run.host },
+      });
     },
     async run(rows) {
       // one request per job, each with the hosts that job covers
       const byJob = {};
       for (const r of rows) {
-        for (const j of r.jobs) (byJob[j.id] = byJob[j.id] || []).push(r.agent_id);
+        for (const j of r.jobs)
+          (byJob[j.id] = byJob[j.id] || []).push(r.agent_id);
       }
       const results = [];
       for (const [jobId, ids] of Object.entries(byJob)) {
         results.push(...(await runBackupNow(Number(jobId), ids)));
       }
       if (!results.length) {
-        this.$q.notify({ type: "warning", message: "None of the selected hosts is in a backup job" });
+        this.$q.notify({
+          type: "warning",
+          message: "None of the selected hosts is in a backup job",
+        });
         return;
       }
       this.$q.notify({
@@ -263,3 +336,5 @@ export default {
   },
 };
 </script>
+
+<style lang="sass" src="./backupForm.sass"></style>

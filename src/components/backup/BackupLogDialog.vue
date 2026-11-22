@@ -6,13 +6,23 @@
         <q-space />
         <q-btn dense flat icon="close" v-close-popup />
       </q-bar>
-      <q-card-section v-if="message" class="q-pb-none text-weight-medium">{{ message }}</q-card-section>
+      <q-card-section v-if="message" class="q-pb-none text-weight-medium">{{
+        message
+      }}</q-card-section>
       <q-card-section>
         <q-inner-loading :showing="loading" />
         <pre
           class="q-ma-none"
-          style="white-space: pre-wrap; font-size: 12px; max-height: 65vh; overflow: auto"
-        >{{ log || (loading ? "" : "No log was reported for this run.") }}</pre>
+          style="
+            white-space: pre-wrap;
+            font-size: 12px;
+            max-height: 65vh;
+            overflow: auto;
+          "
+          >{{
+            log || (loading ? "" : "No log was reported for this run.")
+          }}</pre
+        >
       </q-card-section>
     </q-card>
   </q-dialog>
@@ -48,3 +58,5 @@ export default {
   },
 };
 </script>
+
+<style lang="sass" src="./backupForm.sass"></style>

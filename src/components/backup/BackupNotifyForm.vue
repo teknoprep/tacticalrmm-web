@@ -7,10 +7,19 @@
         <q-btn dense flat icon="close" v-close-popup />
       </q-bar>
       <q-form @submit="submit">
-        <q-card-section class="q-gutter-sm">
-          <q-input outlined dense v-model="state.name" label="Name" :rules="[req]" />
+        <q-card-section class="bk-form">
+          <q-input
+            outlined
+            stack-label
+            dense
+            v-model="state.name"
+            label="Name"
+            hide-bottom-space
+            :rules="[req]"
+          />
           <q-select
             outlined
+            stack-label
             dense
             v-model="state.client"
             :options="clientOptions"
@@ -21,32 +30,49 @@
           />
           <q-input
             outlined
+            stack-label
             dense
             autogrow
             type="textarea"
             v-model="recipientsText"
             label="Recipients"
             placeholder="one address per line"
+            hide-bottom-space
             :rules="[req]"
             hint="Sent through the RMM's SMTP settings (Settings → Global Settings → Email Alerts)."
           />
 
-          <q-toggle v-model="state.failures" label="Email at once when a backup fails" />
-          <q-toggle v-model="state.digest" label="Scheduled report (health, problems, CSV attached)" />
+          <q-toggle
+            dense
+            class="self-start"
+            v-model="state.failures"
+            label="Email at once when a backup fails"
+          />
+          <q-toggle
+            dense
+            class="self-start"
+            v-model="state.digest"
+            label="Scheduled report (health, problems, CSV attached)"
+          />
           <template v-if="state.digest">
-            <div class="row q-col-gutter-sm items-center">
+            <div class="row q-col-gutter-x-sm items-start">
               <q-input
                 class="col-3"
                 outlined
+                stack-label
                 dense
                 v-model="state.digest_time"
                 label="At (HH:MM)"
                 mask="##:##"
-                :rules="[(v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) || 'HH:MM, 24h']"
+                hide-bottom-space
+                :rules="[
+                  (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) || 'HH:MM, 24h',
+                ]"
               />
               <q-select
                 class="col-9"
                 outlined
+                stack-label
                 dense
                 v-model="state.timezone"
                 :options="tzFiltered"
@@ -56,7 +82,7 @@
                 @filter="filterTz"
               />
             </div>
-            <div class="row q-gutter-xs">
+            <div class="bk-days">
               <q-checkbox
                 v-for="(d, i) in DAYS"
                 :key="d"
@@ -66,13 +92,30 @@
                 @update:model-value="(v) => toggleDay(i, v)"
               />
             </div>
-            <q-toggle v-model="state.only_problems" label="Only send when something needs attention" />
+            <q-toggle
+              dense
+              class="self-start"
+              v-model="state.only_problems"
+              label="Only send when something needs attention"
+            />
           </template>
-          <q-toggle v-model="state.enabled" label="Enabled" />
+          <q-toggle
+            dense
+            class="self-start"
+            v-model="state.enabled"
+            label="Enabled"
+          />
         </q-card-section>
         <q-card-actions align="right">
           <q-btn dense flat label="Cancel" v-close-popup />
-          <q-btn dense flat label="Save" color="primary" type="submit" :loading="saving" />
+          <q-btn
+            dense
+            flat
+            label="Save"
+            color="primary"
+            type="submit"
+            :loading="saving"
+          />
         </q-card-actions>
       </q-form>
     </q-card>
@@ -90,7 +133,13 @@ function allTimezones() {
   try {
     return Intl.supportedValuesOf("timeZone");
   } catch (e) {
-    return ["UTC", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles"];
+    return [
+      "UTC",
+      "America/New_York",
+      "America/Chicago",
+      "America/Denver",
+      "America/Los_Angeles",
+    ];
   }
 }
 
@@ -112,7 +161,8 @@ export default {
       digest: r.digest === undefined ? true : r.digest,
       digest_time: r.digest_time || "07:00",
       digest_days: r.digest_days ? [...r.digest_days] : [0, 1, 2, 3, 4],
-      timezone: r.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+      timezone:
+        r.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
       only_problems: !!r.only_problems,
       failures: r.failures === undefined ? true : r.failures,
       enabled: r.enabled === undefined ? true : r.enabled,
@@ -135,7 +185,9 @@ export default {
     function filterTz(val, update) {
       update(() => {
         const q = val.toLowerCase();
-        tzFiltered.value = q ? tzAll.filter((z) => z.toLowerCase().includes(q)) : tzAll;
+        tzFiltered.value = q
+          ? tzAll.filter((z) => z.toLowerCase().includes(q))
+          : tzAll;
       });
     }
 
@@ -146,7 +198,9 @@ export default {
       state.value.digest_days = [...s].sort();
     }
 
-    const req = (v) => (v !== null && v !== undefined && String(v).trim().length > 0) || "*Required";
+    const req = (v) =>
+      (v !== null && v !== undefined && String(v).trim().length > 0) ||
+      "*Required";
 
     async function submit() {
       saving.value = true;
@@ -185,3 +239,5 @@ export default {
   },
 };
 </script>
+
+<style lang="sass" src="./backupForm.sass"></style>

@@ -33,12 +33,12 @@ export function runColor(status) {
   return (
     {
       ok: "positive",
-      warn: "warning",
+      warn: "orange-9",
       error: "negative",
       running: "info",
       dispatched: "info",
-      pending: "grey",
-    }[status] || "grey"
+      pending: "grey-7",
+    }[status] || "grey-7"
   );
 }
 
@@ -46,14 +46,30 @@ export function healthColor(h) {
   return (
     {
       ok: "positive",
-      warn: "warning",
+      warn: "orange-9",
       failing: "negative",
-      stale: "orange",
-      never: "grey",
+      stale: "deep-orange-9",
+      never: "grey-7",
       running: "info",
-      unprotected: "grey-5",
-      disabled: "grey-5",
-    }[h] || "grey"
+      unprotected: "grey-7",
+      disabled: "grey-7",
+    }[h] || "grey-7"
+  );
+}
+
+// Status shown as an icon on a neutral chip, so the label is always theme text on theme background
+// (white-on-yellow chips were unreadable). Colours are the same family as healthColor.
+export function healthIcon(h) {
+  return (
+    {
+      ok: "check_circle",
+      warn: "warning",
+      failing: "error",
+      stale: "schedule",
+      never: "radio_button_unchecked",
+      running: "sync",
+      disabled: "pause_circle",
+    }[h] || "help"
   );
 }
 
@@ -61,7 +77,8 @@ export function scheduleText(job) {
   const days = job.schedule_days || [];
   let d;
   if (days.length === 7) d = "daily";
-  else if (days.length === 5 && [0, 1, 2, 3, 4].every((x) => days.includes(x))) d = "weekdays";
+  else if (days.length === 5 && [0, 1, 2, 3, 4].every((x) => days.includes(x)))
+    d = "weekdays";
   else if (!days.length) d = "never";
   else d = days.map((x) => DAYS[x]).join(" ");
   return `${d} ${job.schedule_time}`;

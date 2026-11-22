@@ -6,15 +6,17 @@
         <q-space />
         <q-btn dense flat icon="close" v-close-popup />
       </q-bar>
-      <q-card-section class="q-pb-none text-caption text-grey-8">
-        {{ host.client_name }} / {{ host.site_name }} · {{ host.os }} · {{ host.monitoring_type }}.
-        A job's settings (paths, schedule, location, retention) are edited on the Backup Jobs tab; here
-        you choose which jobs this host is in.
+      <q-card-section class="q-pb-none text-caption bk-muted">
+        {{ host.client_name }} / {{ host.site_name }} · {{ host.os }} ·
+        {{ host.monitoring_type }}. A job's settings (paths, schedule, location,
+        retention) are edited on the Backup Jobs tab; here you choose which jobs
+        this host is in.
       </q-card-section>
       <q-card-section>
         <q-inner-loading :showing="loading" />
-        <div v-if="!loading && !jobs.length" class="text-grey-7">
-          No backup jobs apply to this client yet. Create one on the Backup Jobs tab.
+        <div v-if="!loading && !jobs.length" class="bk-muted">
+          No backup jobs apply to this client yet. Create one on the Backup Jobs
+          tab.
         </div>
         <q-list dense separator>
           <q-item v-for="j in jobs" :key="j.id" tag="label" :disable="!osOk(j)">
@@ -24,14 +26,25 @@
             <q-item-section>
               <q-item-label>
                 {{ j.name }}
-                <q-badge v-if="!j.enabled" color="grey" label="disabled" class="q-ml-xs" />
+                <q-badge
+                  v-if="!j.enabled"
+                  color="grey-7"
+                  label="disabled"
+                  class="q-ml-xs"
+                />
               </q-item-label>
               <q-item-label caption>
-                {{ j.client ? j.client_name : "All clients" }}{{ j.site_name ? ` / ${j.site_name}` : "" }}
-                · {{ scheduleText(j) }} {{ j.timezone }} → {{ j.backend_name || "no location" }}
+                {{ j.client ? j.client_name : "All clients"
+                }}{{ j.site_name ? ` / ${j.site_name}` : "" }} ·
+                {{ scheduleText(j) }} {{ j.timezone }} →
+                {{ j.backend_name || "no location" }}
               </q-item-label>
               <q-item-label caption>
-                {{ (host.os === "windows" ? j.windows_paths : j.paths).join(", ") || "no paths for this OS" }}
+                {{
+                  (host.os === "windows" ? j.windows_paths : j.paths).join(
+                    ", ",
+                  ) || "no paths for this OS"
+                }}
               </q-item-label>
               <q-item-label v-if="!osOk(j)" caption class="text-negative">
                 {{ j.os_target }} only — cannot cover this {{ host.os }} host
@@ -42,7 +55,14 @@
       </q-card-section>
       <q-card-actions align="right">
         <q-btn dense flat label="Cancel" v-close-popup />
-        <q-btn dense flat label="Save" color="primary" :loading="saving" @click="save" />
+        <q-btn
+          dense
+          flat
+          label="Save"
+          color="primary"
+          :loading="saving"
+          @click="save"
+        />
       </q-card-actions>
     </q-card>
   </q-dialog>
@@ -90,7 +110,9 @@ export default {
         const r = await saveBackupHostJobs(props.host.agent_id, chosen.value);
         $q.notify({
           type: "positive",
-          message: r.changed.length ? `Updated: ${r.changed.join(", ")}` : "No change",
+          message: r.changed.length
+            ? `Updated: ${r.changed.join(", ")}`
+            : "No change",
         });
         onDialogOK();
       } catch (e) {
@@ -100,7 +122,19 @@ export default {
       }
     }
 
-    return { dialogRef, onDialogHide, jobs, chosen, loading, saving, save, osOk, scheduleText };
+    return {
+      dialogRef,
+      onDialogHide,
+      jobs,
+      chosen,
+      loading,
+      saving,
+      save,
+      osOk,
+      scheduleText,
+    };
   },
 };
 </script>
+
+<style lang="sass" src="./backupForm.sass"></style>

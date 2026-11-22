@@ -1,0 +1,41 @@
+// Shared layout for the backup dialogs (locations, jobs, email reports).
+// One vertical rhythm for every field: a flex column with a fixed gap, instead of Quasar's
+// q-gutter-* margins, which fight the row gutters and give uneven spacing.
+.bk-form
+  display: flex
+  flex-direction: column
+  gap: 14px
+
+.bk-stack
+  display: flex
+  flex-direction: column
+  gap: 14px
+
+.bk-heading
+  font-size: 0.875rem
+  font-weight: 500
+  letter-spacing: 0.00714em
+  margin-top: 6px
+  margin-bottom: -4px
+
+.bk-days
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  gap: 6px 16px
+
+.bk-note
+  font-size: 0.75rem
+  line-height: 1.4
+  opacity: 0.75
+
+// Placeholders are examples, not values: make them clearly different from typed text.
+.bk-form input::placeholder,
+.bk-form textarea::placeholder
+  font-style: italic
+  opacity: 0.45
+
+// Secondary text that stays readable on both the light and the dark theme
+// (text-grey-7/8 is near-invisible on the dark background).
+.bk-muted
+  opacity: 0.72
