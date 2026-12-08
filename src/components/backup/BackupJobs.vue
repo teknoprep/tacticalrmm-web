@@ -78,8 +78,12 @@
       </template>
       <template v-slot:body-cell-health="props">
         <q-td :props="props">
-          <span class="text-weight-medium q-mr-sm"
-            >{{ props.row.covered }} host(s)</span
+          <a
+            class="text-weight-medium q-mr-sm cursor-pointer"
+            @click.stop="openHosts(props.row)"
+            @dblclick.stop
+            >{{ props.row.covered }} host(s)
+            <q-tooltip>Show and set the hosts of this job</q-tooltip></a
           >
           <template v-for="(n, k) in props.row.health" :key="k">
             <q-badge
@@ -93,6 +97,18 @@
       </template>
       <template v-slot:body-cell-actions="props">
         <q-td :props="props" auto-width>
+          <q-btn
+            dense
+            flat
+            no-caps
+            size="sm"
+            icon="dns"
+            label="Hosts"
+            @click.stop="openHosts(props.row)"
+            @dblclick.stop
+          >
+            <q-tooltip>Show and set the hosts of this job</q-tooltip>
+          </q-btn>
           <q-btn dense flat size="sm" icon="edit" @click="edit(props.row)"
             ><q-tooltip>Edit</q-tooltip></q-btn
           >
@@ -130,6 +146,7 @@ import {
   rowDblClickTarget,
 } from "@/components/backup/backupFormat";
 import BackupJobForm from "@/components/backup/BackupJobForm.vue";
+import BackupJobHostsDialog from "@/components/backup/BackupJobHostsDialog.vue";
 
 export default {
   name: "BackupJobs",
@@ -262,6 +279,17 @@ export default {
     },
     edit(row) {
       this.open(row);
+    },
+    openHosts(row) {
+      this.$q
+        .dialog({
+          component: BackupJobHostsDialog,
+          componentProps: { job: row },
+        })
+        .onDismiss(() => {
+          this.load();
+          this.$emit("changed");
+        });
     },
     copy(row) {
       const dup = {
