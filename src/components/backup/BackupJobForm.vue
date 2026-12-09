@@ -269,6 +269,17 @@
             Every restore point is a full, self-contained backup (deduplicated).
             Pruning and a sample read-back check run on Sundays.
           </div>
+          <q-checkbox
+            dense
+            class="self-start"
+            v-model="state.include_docker_config"
+            label="Include Docker configs"
+          />
+          <div class="bk-note">
+            Backs up /docker, /etc/docker, detected compose files and an export
+            of containers, images and compose config. Needs Docker on the host;
+            ignored on hosts without Docker.
+          </div>
           <q-toggle
             dense
             class="self-start"
@@ -354,6 +365,7 @@ export default {
       keep_weekly: j.keep_weekly ?? 8,
       keep_monthly: j.keep_monthly ?? 12,
       enabled: j.enabled === undefined ? true : j.enabled,
+      include_docker_config: !!j.include_docker_config,
     });
     const text = ref({
       paths: (

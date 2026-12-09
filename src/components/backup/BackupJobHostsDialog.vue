@@ -49,6 +49,17 @@
               :options="osOptions"
             />
           </div>
+          <div class="col-4 col-sm-2">
+            <q-select
+              v-model="dockerFilter"
+              dense
+              outlined
+              emit-value
+              map-options
+              label="Docker"
+              :options="dockerOptions"
+            />
+          </div>
           <div class="col-4 col-sm-3">
             <q-select
               v-model="assignedFilter"
@@ -134,6 +145,18 @@
                 class="q-ml-xs"
                 label="changed"
               />
+              <q-chip
+                v-if="props.row.docker_detected"
+                dense
+                square
+                outline
+                color="grey-7"
+                icon="mdi-docker"
+                class="q-ml-xs"
+                label="Docker"
+              >
+                <q-tooltip>Docker seen {{ dockerSeen(props.row) }}</q-tooltip>
+              </q-chip>
               <div v-if="!canToggle(props.row)" class="text-caption bk-muted">
                 {{ whyLocked(props.row) }}
               </div>
@@ -193,6 +216,16 @@ export default {
     const typeFilter = ref("all");
     const osFilter = ref("all");
     const assignedFilter = ref("all");
+    const dockerFilter = ref("all");
+    const dockerOptions = [
+      { label: "Any", value: "all" },
+      { label: "Docker only", value: "docker" },
+    ];
+    function dockerSeen(h) {
+      return h.docker_seen_at
+        ? new Date(h.docker_seen_at).toLocaleString()
+        : "(date unknown)";
+    }
 
     const typeOptions = [
       { label: "All", value: "all" },
@@ -270,6 +303,7 @@ export default {
         )
           return false;
         if (osFilter.value !== "all" && h.os !== osFilter.value) return false;
+        if (dockerFilter.value === "docker" && !h.docker_detected) return false;
         if (assignedFilter.value === "in" && !chosen[h.agent_id]) return false;
         if (assignedFilter.value === "out" && chosen[h.agent_id]) return false;
         if (!q) return true;
@@ -360,6 +394,9 @@ export default {
       typeFilter,
       osFilter,
       assignedFilter,
+      dockerFilter,
+      dockerOptions,
+      dockerSeen,
       typeOptions,
       osOptions,
       assignedOptions,

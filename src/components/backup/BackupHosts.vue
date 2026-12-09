@@ -64,6 +64,18 @@
             class="q-ml-xs"
             :label="props.row.agent_status"
           />
+          <q-chip
+            v-if="props.row.docker_detected"
+            dense
+            square
+            outline
+            color="grey-7"
+            icon="mdi-docker"
+            class="q-ml-xs"
+            label="Docker"
+          >
+            <q-tooltip>Docker seen {{ dockerSeen(props.row) }}</q-tooltip>
+          </q-chip>
           <div class="text-caption bk-muted">
             {{ props.row.client_name }} / {{ props.row.site_name }}
           </div>
@@ -269,6 +281,11 @@ export default {
     this.load();
   },
   methods: {
+    dockerSeen(r) {
+      return r.docker_seen_at
+        ? new Date(r.docker_seen_at).toLocaleString()
+        : "(date unknown)";
+    },
     humanAge,
     humanBytes,
     healthColor,
