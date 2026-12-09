@@ -90,6 +90,20 @@
       <template v-slot:body-cell-actions="props">
         <q-td :props="props" auto-width>
           <q-btn
+            v-if="
+              ['pending', 'dispatched', 'running'].includes(props.row.status)
+            "
+            dense
+            flat
+            size="sm"
+            color="negative"
+            icon="stop_circle"
+            :loading="stopping === props.row.id"
+            @click="cancelRun(props.row)"
+          >
+            <q-tooltip>Cancel this run</q-tooltip>
+          </q-btn>
+          <q-btn
             dense
             flat
             size="sm"
@@ -105,7 +119,7 @@
 </template>
 
 <script>
-import { fetchBackupRuns } from "@/api/backup";
+import { cancelBackupRun, fetchBackupRuns } from "@/api/backup";
 import {
   humanAge,
   humanBytes,
@@ -126,6 +140,7 @@ export default {
   data() {
     return {
       loading: false,
+      stopping: null,
       status: "",
       rows: [],
       columns: [
@@ -225,6 +240,40 @@ export default {
       } finally {
         this.loading = false;
       }
+    },
+    cancelRun(row) {
+      this.$q
+        .dialog({
+          title: "Cancel backup run",
+          message:
+            "Stop this backup run? The agent stops restic and cleans up. Data already uploaded stays in the repository.",
+          cancel: true,
+          persistent: true,
+          ok: { label: "Stop run", color: "negative", flat: true },
+        })
+        .onOk(async () => {
+          this.stopping = row.id;
+          try {
+            const run = await cancelBackupRun(row.id);
+            const i = this.rows.findIndex((r) => r.id === row.id);
+            if (i >= 0) this.rows.splice(i, 1, { ...this.rows[i], ...run });
+            this.$q.notify({
+              type: "positive",
+              message:
+                run.status === "cancelled"
+                  ? "Run cancelled"
+                  : "Stop requested; the agent stops within about 15 seconds",
+            });
+          } catch (e) {
+            this.$q.notify({
+              type: "negative",
+              message: e?.response?.data?.detail || "Could not cancel the run",
+            });
+            this.load();
+          } finally {
+            this.stopping = null;
+          }
+        });
     },
     showLog(row) {
       this.$q.dialog({

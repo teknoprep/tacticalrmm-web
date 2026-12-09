@@ -38,6 +38,7 @@ export function runColor(status) {
       running: "info",
       dispatched: "info",
       pending: "grey-7",
+      cancelled: "grey-7",
     }[status] || "grey-7"
   );
 }

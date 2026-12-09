@@ -21,6 +21,11 @@ export async function runBackupNow(policy, agentIds) {
   return data;
 }
 
+export async function cancelBackupRun(id) {
+  const { data } = await axios.post(`${baseUrl}/runs/${id}/cancel/`);
+  return data;
+}
+
 export async function fetchBackupRunLog(id) {
   const { data } = await axios.get(`${baseUrl}/runs/${id}/log/`);
   return data;
