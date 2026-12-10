@@ -65,6 +65,18 @@
             never decides pass or fail)</q-tooltip
           >
         </q-btn>
+        <q-btn
+          dense
+          flat
+          no-caps
+          icon="cloud"
+          label="Cloud accounts"
+          @click="openClouds"
+        >
+          <q-tooltip
+            >AWS accounts for whole-server restores (superusers)</q-tooltip
+          >
+        </q-btn>
         <q-space />
         <span class="text-caption bk-muted"
           >Each run restores a snapshot into a temporary VM and checks it.</span
@@ -277,6 +289,7 @@ import BackupValidationForm from "@/components/backup/BackupValidationForm.vue";
 import BackupValidationRunDialog from "@/components/backup/BackupValidationRunDialog.vue";
 import BackupValidationHosts from "@/components/backup/BackupValidationHosts.vue";
 import BackupIsolationRules from "@/components/backup/BackupIsolationRules.vue";
+import BackupCloudAccounts from "@/components/backup/BackupCloudAccounts.vue";
 import BackupAiTemplates from "@/components/backup/BackupAiTemplates.vue";
 
 const ACTIVE = ["pending", "dispatched", "running"];
@@ -456,6 +469,9 @@ export default {
     },
     openRules() {
       this.$q.dialog({ component: BackupIsolationRules });
+    },
+    openClouds() {
+      this.$q.dialog({ component: BackupCloudAccounts });
     },
     openAiTemplates() {
       this.$q.dialog({ component: BackupAiTemplates });

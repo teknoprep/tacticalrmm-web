@@ -229,6 +229,35 @@ export async function cancelBackupRestore(id) {
   return data;
 }
 
+// destroy a KEPT Proxmox VM / the tagged AWS resources of a whole-server restore (superuser; typed host name)
+export async function destroyBackupRestore(id, confirm) {
+  const { data } = await axios.post(`${baseUrl}/restores/${id}/destroy/`, {
+    confirm,
+  });
+  return data;
+}
+
+// cloud accounts (superuser only). The keys are write-only: the API answers has_keys, never the keys.
+export async function fetchCloudAccounts(params = {}) {
+  const { data } = await axios.get(`${baseUrl}/cloud-accounts/`, {
+    params,
+    skipGlobalErrorNotify: true,
+  });
+  return data;
+}
+
+export async function saveCloudAccount(payload) {
+  const { data } = payload.id
+    ? await axios.patch(`${baseUrl}/cloud-accounts/${payload.id}/`, payload)
+    : await axios.post(`${baseUrl}/cloud-accounts/`, payload);
+  return data;
+}
+
+export async function deleteCloudAccount(id) {
+  const { data } = await axios.delete(`${baseUrl}/cloud-accounts/${id}/`);
+  return data;
+}
+
 // restore validation (temporary Proxmox VMs)
 const vUrl = `${baseUrl}/validation`;
 

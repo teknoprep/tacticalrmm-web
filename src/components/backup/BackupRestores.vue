@@ -64,6 +64,38 @@
             >
           </q-td>
         </template>
+        <template v-slot:body-cell-target="props">
+          <q-td :props="props">
+            <template v-if="props.row.target">
+              {{ targetLabel(props.row.target) }}
+              <q-chip
+                v-if="targetChip(props.row.target)"
+                dense
+                square
+                :color="color(props.row.target.status)"
+                text-color="white"
+                :label="props.row.target.status"
+              />
+              <a
+                v-if="props.row.target.link"
+                :href="props.row.target.link"
+                target="_blank"
+                rel="noopener"
+                class="q-ml-xs"
+                >open in AWS console</a
+              >
+              <q-tooltip v-if="props.row.target.error">{{
+                props.row.target.error
+              }}</q-tooltip>
+            </template>
+            <span v-else-if="props.row.target_path" class="text-caption">
+              <code>{{ props.row.target_path }}</code>
+            </span>
+            <span v-else-if="props.row.overwrite" class="text-caption bk-muted"
+              >original location</span
+            >
+          </q-td>
+        </template>
         <template v-slot:body-cell-paths="props">
           <q-td :props="props">
             <code>{{ (props.row.paths || [])[0] || "(all)" }}</code>
@@ -107,6 +139,21 @@
               @click="cancel(props.row)"
               ><q-tooltip>Cancel</q-tooltip></q-btn
             >
+            <q-btn
+              v-if="props.row.target && props.row.target.can_destroy"
+              dense
+              flat
+              size="sm"
+              icon="delete_forever"
+              color="negative"
+              @click="destroy(props.row)"
+              ><q-tooltip
+                >Destroy the restored
+                {{
+                  props.row.target.kind === "aws" ? "AWS machine" : "VM"
+                }}</q-tooltip
+              ></q-btn
+            >
           </q-td>
         </template>
       </q-table>
@@ -118,6 +165,7 @@
 import {
   fetchBackupRestores,
   cancelBackupRestore,
+  destroyBackupRestore,
   fetchBackupStorage,
   fetchBackupStorageHosts,
 } from "@/api/backup";
@@ -130,6 +178,7 @@ const KIND_LABELS = {
   files: "files",
   image: "image",
   imagefiles: "files from image",
+  server: "whole server",
 };
 const COLORS = {
   extracting: "blue-grey-6",
@@ -140,6 +189,14 @@ const COLORS = {
   warn: "deep-orange-9",
   error: "negative",
   cancelled: "grey-7",
+  destroying: "orange-9",
+  destroyed: "grey-7",
+};
+const TARGET_LABELS = {
+  "agent-original": "original agent",
+  "agent-other": "another agent",
+  proxmox: "Proxmox VM",
+  aws: "AWS",
 };
 const col = (name, label, extra = {}) => ({
   name,
@@ -167,7 +224,7 @@ export default {
         col("snapshot", "Snapshot"),
         col("kind", "Kind"),
         col("paths", "Paths"),
-        col("target_path", "Target"),
+        col("target", "Target"),
         col("overwrite", "Overwrite"),
         col("requested_by", "Requested by"),
         col("started_at", "Started", { sortable: true }),
@@ -199,7 +256,15 @@ export default {
   mounted() {
     this.load();
     this.timer = setInterval(() => {
-      if (this.rows.some((r) => ACTIVE.includes(r.status))) this.load(true);
+      if (
+        this.rows.some(
+          (r) =>
+            ACTIVE.includes(r.status) ||
+            (r.target &&
+              ["pending", "running", "destroying"].includes(r.target.status)),
+        )
+      )
+        this.load(true);
     }, 5000);
   },
   beforeUnmount() {
@@ -210,6 +275,42 @@ export default {
     color: (s) => COLORS[s] || "grey-7",
     active: (s) => ACTIVE.includes(s),
     kindLabel: (k) => KIND_LABELS[k] || k,
+    targetLabel(t) {
+      const base = TARGET_LABELS[t.kind] || t.kind;
+      if (t.kind === "proxmox")
+        return `${base} ${t.vmid || ""} on ${t.host_name || "?"}`.replace(
+          / +/g,
+          " ",
+        );
+      if (t.kind === "aws")
+        return `${base} ${(t.created_ids || {}).instance || ""}`.trim();
+      if (t.kind === "agent-other") return `${base} ${t.target_agent_id}`;
+      return base;
+    },
+    // the chip only says something for the machines that outlive the job (kept VM / instance, destroy in progress)
+    targetChip: (t) => ["proxmox", "aws"].includes(t.kind),
+    destroy(row) {
+      const what =
+        row.target.kind === "aws"
+          ? "the AWS instance, its image, snapshots and volumes (everything tagged rmm-restore)"
+          : `VM ${row.target.vmid}`;
+      this.$q
+        .dialog({
+          title: "Destroy restored machine",
+          message: `This permanently deletes ${what}. Type the host name (${row.host}) to confirm.`,
+          prompt: { model: "", type: "text", isValid: (v) => v === row.host },
+          cancel: true,
+          ok: { label: "Destroy", color: "negative", flat: true },
+        })
+        .onOk(async (typed) => {
+          try {
+            await destroyBackupRestore(row.id, typed);
+            this.load();
+          } catch (e) {
+            /* interceptor notifies */
+          }
+        });
+    },
     async load(quiet = false) {
       if (quiet !== true) this.loading = true;
       try {
@@ -290,7 +391,11 @@ export default {
       this.$q
         .dialog({
           title: "Cancel restore",
-          message: "Stop this restore? Files already written stay on the host.",
+          message:
+            row.kind === "server" &&
+            ["proxmox", "aws"].includes(row.target_kind)
+              ? "Stop this restore? The new VM / AWS resources are destroyed again."
+              : "Stop this restore? Files already written stay on the host.",
           cancel: true,
           ok: { label: "Stop", color: "negative", flat: true },
         })

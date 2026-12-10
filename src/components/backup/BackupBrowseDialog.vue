@@ -121,6 +121,19 @@
       </q-card-section>
       <q-card-actions v-if="step === 3" align="right">
         <q-btn
+          flat
+          no-caps
+          color="primary"
+          icon="dns"
+          label="Restore whole server…"
+          @click="restoreServer"
+        >
+          <q-tooltip
+            >Rebuild the whole server: over the original, onto another agent,
+            into a Proxmox VM or onto AWS</q-tooltip
+          >
+        </q-btn>
+        <q-btn
           no-caps
           color="primary"
           label="Restore selected"
@@ -582,6 +595,21 @@ export default {
       });
     }
 
+    function restoreServer() {
+      $q.dialog({
+        component: BackupRestoreForm,
+        componentProps: {
+          backend: props.storageId,
+          agentId: host.value.agent_id,
+          host: host.value.host,
+          clientName: host.value.client_name || "",
+          snapshot: snapshot.value,
+          kind: "server",
+          paths: [],
+        },
+      });
+    }
+
     function restore() {
       $q.dialog({
         component: BackupRestoreForm,
@@ -632,6 +660,7 @@ export default {
       hostsNote,
       snapshots,
       snapshot,
+      restoreServer,
       nodes,
       ticked,
       expanded,
