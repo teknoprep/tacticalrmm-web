@@ -13,6 +13,14 @@
         >. Tick the hosts that should use this job, then Save. Hosts outside the
         job's client/site or OS cannot be changed here.
       </q-card-section>
+      <q-card-section v-if="activeFilters.length" class="q-pb-none">
+        <div class="text-caption">
+          Filtered by: {{ activeFilters.join(" · ") }}
+          <a class="cursor-pointer q-ml-sm text-primary" @click="clearAll"
+            >Clear</a
+          >
+        </div>
+      </q-card-section>
       <q-card-section class="q-pb-none">
         <div class="row items-center q-col-gutter-sm">
           <div class="col-12 col-sm-4">
@@ -195,15 +203,22 @@
 <script>
 import { ref, reactive, computed, onMounted } from "vue";
 import { useDialogPluginComponent, useQuasar } from "quasar";
+import { useStore } from "vuex";
 import { fetchBackupHosts, saveBackupHostJobs } from "@/api/backup";
 
 export default {
   name: "BackupJobHostsDialog",
-  props: { job: { type: Object, required: true } },
+  props: {
+    job: { type: Object, required: true },
+    initialSearch: { type: String, default: "" },
+    initialClient: { type: [String, Number], default: null },
+    initialSite: { type: [String, Number], default: null },
+  },
   emits: [...useDialogPluginComponent.emits],
   setup(props) {
     const { dialogRef, onDialogHide, onDialogOK } = useDialogPluginComponent();
     const $q = useQuasar();
+    const store = useStore();
 
     const hosts = ref([]);
     const chosen = reactive({}); // agent_id -> in this job (desired)
@@ -212,7 +227,17 @@ export default {
     const loadError = ref(false);
     const saving = ref(false);
 
-    const search = ref("");
+    // connected client/site = the web UI tree selection ("Client|id" / "Site|id")
+    const tree = String(store.state.selectedTree || "");
+    const treeId = tree.includes("|") ? tree.split("|")[1] : null;
+    const clientScope = ref(
+      props.initialClient ||
+        (tree.includes("Client") && treeId ? treeId : null),
+    );
+    const siteScope = ref(
+      props.initialSite || (tree.includes("Site") && treeId ? treeId : null),
+    );
+    const search = ref(props.initialSearch || "");
     const typeFilter = ref("all");
     const osFilter = ref("all");
     const assignedFilter = ref("all");
@@ -294,9 +319,47 @@ export default {
       return !!chosen[h.agent_id] !== !!original[h.agent_id];
     }
 
+    const scopeName = computed(() => {
+      const h = hosts.value.find((x) =>
+        siteScope.value
+          ? String(x.site) === String(siteScope.value)
+          : String(x.client) === String(clientScope.value),
+      );
+      if (siteScope.value)
+        return h ? `site ${h.client_name} / ${h.site_name}` : "site";
+      return h ? `client ${h.client_name}` : "client";
+    });
+    const activeFilters = computed(() => {
+      const a = [];
+      if (clientScope.value || siteScope.value) a.push(scopeName.value);
+      if (typeFilter.value !== "all") a.push(`type ${typeFilter.value}`);
+      if (osFilter.value !== "all") a.push(`OS ${osFilter.value}`);
+      if (dockerFilter.value !== "all") a.push("Docker only");
+      if (assignedFilter.value !== "all")
+        a.push(assignedFilter.value === "in" ? "in this job" : "not in job");
+      if ((search.value || "").trim()) a.push(`text '${search.value.trim()}'`);
+      return a;
+    });
+    function clearAll() {
+      clientScope.value = null;
+      siteScope.value = null;
+      search.value = "";
+      typeFilter.value = "all";
+      osFilter.value = "all";
+      dockerFilter.value = "all";
+      assignedFilter.value = "all";
+    }
+
     const filteredHosts = computed(() => {
       const q = (search.value || "").trim().toLowerCase();
       return hosts.value.filter((h) => {
+        if (siteScope.value) {
+          if (String(h.site) !== String(siteScope.value)) return false;
+        } else if (
+          clientScope.value &&
+          String(h.client) !== String(clientScope.value)
+        )
+          return false;
         if (
           typeFilter.value !== "all" &&
           h.monitoring_type !== typeFilter.value
@@ -402,6 +465,8 @@ export default {
       assignedOptions,
       columns,
       filteredHosts,
+      activeFilters,
+      clearAll,
       assignedCount,
       changedIds,
       canToggle,

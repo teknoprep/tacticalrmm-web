@@ -284,7 +284,12 @@ export default {
       this.$q
         .dialog({
           component: BackupJobHostsDialog,
-          componentProps: { job: row },
+          componentProps: {
+            job: row,
+            initialSearch: this.search || "",
+            initialClient: this.client,
+            initialSite: this.site,
+          },
         })
         .onDismiss(() => {
           this.load();
