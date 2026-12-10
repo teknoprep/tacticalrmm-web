@@ -17,9 +17,13 @@
         flat
         toggle-color="primary"
         :options="[
-          { label: 'All', value: '' },
+          { label: `All (${rows.length})`, value: '' },
           { label: 'Problems', value: 'problems' },
-          { label: 'Unprotected', value: 'unprotected' },
+          { label: `Protected (${protectedCount})`, value: 'protected' },
+          {
+            label: `Unprotected (${rows.length - protectedCount})`,
+            value: 'unprotected',
+          },
         ]"
       />
       <q-space />
@@ -258,6 +262,9 @@ export default {
     };
   },
   computed: {
+    protectedCount() {
+      return this.rows.filter((r) => r.protected).length;
+    },
     filteredRows() {
       const q = (this.search || "").trim().toLowerCase();
       return this.rows.filter((r) => {
@@ -266,8 +273,9 @@ export default {
           !["failing", "stale", "never", "warn"].includes(r.health)
         )
           return false;
-        if (this.healthFilter === "unprotected" && r.health !== "unprotected")
-          return false;
+        // one flag from the server decides both: Protected and Unprotected are exact complements
+        if (this.healthFilter === "protected" && !r.protected) return false;
+        if (this.healthFilter === "unprotected" && r.protected) return false;
         if (!q) return true;
         return [
           r.host,
