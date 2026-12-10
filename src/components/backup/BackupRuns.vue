@@ -61,12 +61,44 @@
             <span :class="props.row.age_hours > stale ? 'text-orange' : ''">{{
               humanAge(props.row.age_hours)
             }}</span>
-            <div
-              class="text-caption bk-muted"
-              v-if="props.row.duration_seconds"
+          </q-td>
+        </template>
+        <template v-slot:body-cell-changes="props">
+          <q-td :props="props">
+            <span
+              :class="changesText(props.row.summary) === '—' ? 'bk-muted' : ''"
+              >{{ changesText(props.row.summary) }}</span
             >
-              took {{ humanDuration(props.row.duration_seconds) }}
-            </div>
+            <q-badge
+              v-if="(props.row.warnings || []).length"
+              color="orange-9"
+              text-color="white"
+              class="q-ml-xs cursor-pointer"
+              :label="`${props.row.warnings.length} warning${props.row.warnings.length === 1 ? '' : 's'}`"
+              @click="showLog(props.row)"
+            >
+              <q-tooltip>Open the run to read the warnings</q-tooltip>
+            </q-badge>
+            <q-badge
+              v-if="(props.row.skipped || []).length"
+              color="orange-9"
+              text-color="white"
+              class="q-ml-xs cursor-pointer"
+              :label="`${props.row.skipped.length} skipped`"
+              @click="showLog(props.row)"
+            >
+              <q-tooltip>Open the run to see the skipped paths</q-tooltip>
+            </q-badge>
+          </q-td>
+        </template>
+        <template v-slot:body-cell-duration="props">
+          <q-td :props="props">
+            <span
+              :class="
+                props.row.summary?.duration_seconds == null ? 'bk-muted' : ''
+              "
+              >{{ formatDuration(props.row.summary?.duration_seconds) }}</span
+            >
           </q-td>
         </template>
         <template v-slot:body-cell-data="props">
@@ -130,7 +162,8 @@ import { cancelBackupRun, fetchBackupRuns } from "@/api/backup";
 import {
   humanAge,
   humanBytes,
-  humanDuration,
+  formatDuration,
+  changesText,
   runColor,
   rowDblClickTarget,
 } from "@/components/backup/backupFormat";
@@ -187,6 +220,19 @@ export default {
           sortable: true,
         },
         {
+          name: "changes",
+          label: "Changes",
+          field: (r) => r.files_changed,
+          align: "left",
+        },
+        {
+          name: "duration",
+          label: "Duration",
+          field: "duration_seconds",
+          align: "left",
+          sortable: true,
+        },
+        {
           name: "backend_name",
           label: "Location",
           field: "backend_name",
@@ -239,7 +285,8 @@ export default {
     rowDblClickTarget,
     humanAge,
     humanBytes,
-    humanDuration,
+    formatDuration,
+    changesText,
     runColor,
     async load() {
       this.loading = true;

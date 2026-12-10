@@ -12,6 +12,9 @@
       <q-card-section v-if="message" class="q-pb-none text-weight-medium">{{
         message
       }}</q-card-section>
+      <q-card-section v-if="summary" class="q-pb-none">
+        <BackupRunSummary :summary="summary" />
+      </q-card-section>
       <q-card-section>
         <q-inner-loading :showing="loading" />
         <BackupLogView
@@ -29,10 +32,11 @@ import { ref, onMounted } from "vue";
 import { useDialogPluginComponent } from "quasar";
 import { fetchBackupRunLog } from "@/api/backup";
 import BackupLogView from "@/components/backup/BackupLogView.vue";
+import BackupRunSummary from "@/components/backup/BackupRunSummary.vue";
 
 export default {
   name: "BackupLogDialog",
-  components: { BackupLogView },
+  components: { BackupLogView, BackupRunSummary },
   props: {
     runId: { type: Number, required: true },
     title: { type: String, default: "" },
@@ -42,17 +46,19 @@ export default {
     const { dialogRef, onDialogHide } = useDialogPluginComponent();
     const log = ref("");
     const message = ref("");
+    const summary = ref(null);
     const loading = ref(true);
     onMounted(async () => {
       try {
         const d = await fetchBackupRunLog(props.runId);
         log.value = d.log;
         message.value = d.message;
+        summary.value = d.summary && d.summary.files ? d.summary : null;
       } finally {
         loading.value = false;
       }
     });
-    return { dialogRef, onDialogHide, log, message, loading };
+    return { dialogRef, onDialogHide, log, message, summary, loading };
   },
 };
 </script>

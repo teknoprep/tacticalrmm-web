@@ -29,6 +29,31 @@ export function humanDuration(s) {
   return `${(v / 3600).toFixed(1)}h`;
 }
 
+// 3725 -> "1h 2m 5s". null/undefined -> "—" (unknown).
+export function formatDuration(s) {
+  if (s === null || s === undefined) return "—";
+  const v = Math.max(0, Math.floor(Number(s) || 0));
+  const h = Math.floor(v / 3600);
+  const m = Math.floor((v % 3600) / 60);
+  const sec = v % 60;
+  if (h) return `${h}h ${m}m ${sec}s`;
+  if (m) return `${m}m ${sec}s`;
+  return `${sec}s`;
+}
+
+// "+120 ~8 −3  1.2 GB" from a run's summary; "—" when the runner reported nothing
+// (an unknown part of a known delta shows as "?", never as 0).
+export function changesText(summary) {
+  const f = summary && summary.files;
+  if (!f || (f.new == null && f.changed == null && f.deleted == null))
+    return "—";
+  const part = (sign, v) => `${sign}${v == null ? "?" : v}`;
+  let t = `${part("+", f.new)} ${part("~", f.changed)} ${part("−", f.deleted)}`;
+  const b = summary.bytes && summary.bytes.new;
+  if (b != null) t += `  ${humanBytes(b)}`;
+  return t;
+}
+
 export function runColor(status) {
   return (
     {
