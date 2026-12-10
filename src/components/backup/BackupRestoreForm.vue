@@ -3,6 +3,10 @@
     <q-card class="q-dialog-plugin" style="width: 640px; max-width: 95vw">
       <q-bar>
         Restore {{ title }} — {{ host }}
+        <BackupInfo
+          :title="`Restore ${title}`"
+          :text="INFO.restoreKind[kind] || INFO.restoreKind.files"
+        />
         <q-space />
         <q-btn dense flat icon="close" v-close-popup />
       </q-bar>
@@ -11,15 +15,18 @@
           Snapshot {{ snapshot.short_id }} ({{ snapshot.time }}) — the whole
           server, not selected files.
         </div>
-        <q-btn-toggle
-          v-model="tkind"
-          no-caps
-          dense
-          unelevated
-          toggle-color="primary"
-          :options="targetKinds"
-          @update:model-value="onTargetKind"
-        />
+        <div class="row items-center no-wrap">
+          <q-btn-toggle
+            v-model="tkind"
+            no-caps
+            dense
+            unelevated
+            toggle-color="primary"
+            :options="targetKinds"
+            @update:model-value="onTargetKind"
+          />
+          <BackupInfo title="Restore target" :text="optionsInfo(targetKinds)" />
+        </div>
 
         <!-- (a) original agent, in place -->
         <template v-if="tkind === 'agent-original'">
@@ -37,7 +44,11 @@
             dense
             outlined
             :label="`Type the hostname (${host}) to confirm`"
-          />
+          >
+            <template v-slot:append>
+              <BackupInfo :text="INFO.confirmHost" />
+            </template>
+          </q-input>
         </template>
 
         <!-- (b) another agent -->
@@ -62,7 +73,9 @@
             v-model="otherOverwrite"
             dense
             label="Write over the originals on that agent"
-          />
+          >
+            <BackupInfo :text="INFO.target['agent-other']" />
+          </q-checkbox>
           <q-input
             v-if="!otherOverwrite"
             v-model="otherTarget"
@@ -90,7 +103,11 @@
             dense
             outlined
             :label="`Type the target hostname (${otherAgent ? otherAgent.host : '…'}) to confirm`"
-          />
+          >
+            <template v-slot:append>
+              <BackupInfo :text="INFO.confirmHost" />
+            </template>
+          </q-input>
         </template>
 
         <!-- (c) Proxmox VM, kept -->
@@ -143,13 +160,27 @@
             "
             :error="!!vmidError"
             :error-message="vmidError"
-          />
-          <div class="text-caption">Network of the restored VM</div>
+          >
+            <template v-slot:append>
+              <BackupInfo :text="INFO.vmid" />
+            </template>
+          </q-input>
+          <div class="text-caption">
+            Network of the restored VM
+            <BackupInfo
+              title="Network isolation"
+              :text="optionsInfo(isolationOptions)"
+            />
+          </div>
           <q-option-group
             v-model="pve.isolation_mode"
             dense
             :options="isolationOptions"
-          />
+          >
+            <template v-slot:label="opt">
+              <span>{{ opt.label }}<BackupInfo :text="opt.info" /></span>
+            </template>
+          </q-option-group>
           <q-select
             v-if="pve.isolation_mode === 'rule'"
             v-model="pveRule"
@@ -159,12 +190,18 @@
             option-label="name"
             label="Isolation rule"
             hint="RMM and Mesh addresses are always removed from the list for a restored copy"
-          />
+          >
+            <template v-slot:append>
+              <BackupInfo :text="INFO.isolationRule" />
+            </template>
+          </q-select>
           <q-toggle
             v-model="pve.keep"
             dense
             label="Keep the VM after a successful restore"
-          />
+          >
+            <BackupInfo :text="INFO.keepVm" />
+          </q-toggle>
           <q-banner dense class="bg-orange-2 text-black">
             An empty VM is created in the host's restore range, the server is
             rebuilt on it and the VM is left stopped (it is never started for
@@ -239,7 +276,9 @@
               v-model="aws.keep"
               dense
               label="Keep the instance after a successful restore"
-            />
+            >
+              <BackupInfo :text="INFO.keepVm" />
+            </q-toggle>
             <q-banner dense class="bg-orange-2 text-black">
               A helper machine is started in your subnet to rebuild the server
               on a new disk, then it is replaced by a new instance of the chosen
@@ -287,7 +326,9 @@
           dense
           data-test="authsysvol"
           label="Authoritative SYSVOL restore (AD)"
-        />
+        >
+          <BackupInfo :text="INFO.authoritative" />
+        </q-checkbox>
         <div class="bk-muted">
           Marks the restored SYSVOL as authoritative so it replicates to the
           other domain controllers. Leave it off unless you are recovering the
@@ -310,7 +351,11 @@
           dense
           outlined
           :label="`Type the hostname (${ssTarget ? ssTarget.host : host}) to confirm`"
-        />
+        >
+          <template v-slot:append>
+            <BackupInfo :text="INFO.confirmHost" />
+          </template>
+        </q-input>
       </q-card-section>
       <q-card-section v-else class="q-gutter-sm">
         <div class="text-caption bk-muted">
@@ -351,7 +396,9 @@
           v-model="original"
           dense
           label="Restore to original location"
-        />
+        >
+          <BackupInfo :text="INFO.target['agent-original']" />
+        </q-checkbox>
         <div v-if="original" class="text-negative text-weight-medium">
           This overwrites files on the live machine
         </div>
@@ -361,7 +408,11 @@
           dense
           outlined
           :label="`Type the hostname (${host}) to confirm`"
-        />
+        >
+          <template v-slot:append>
+            <BackupInfo :text="INFO.confirmHost" />
+          </template>
+        </q-input>
         <q-input
           v-else
           v-model="target"
@@ -403,9 +454,12 @@ import {
   fetchIsolationRules,
   fetchCloudAccounts,
 } from "@/api/backup";
+import { INFO, withInfo, optionsInfo } from "@/components/backup/backupFormat";
+import BackupInfo from "@/components/backup/BackupInfo.vue";
 
 export default {
   name: "BackupRestoreForm",
+  components: { BackupInfo },
   props: {
     backend: { type: [String, Number], required: true },
     agentId: { type: String, required: true },
@@ -455,17 +509,23 @@ export default {
     );
 
     // ---- kind "server": where the whole server goes
-    const targetKinds = [
-      { label: "Original agent", value: "agent-original" },
-      { label: "Another agent", value: "agent-other" },
-      { label: "Proxmox VM", value: "proxmox" },
-      { label: "AWS", value: "aws" },
-    ];
+    const targetKinds = withInfo(
+      [
+        { label: "Original agent", value: "agent-original" },
+        { label: "Another agent", value: "agent-other" },
+        { label: "Proxmox VM", value: "proxmox" },
+        { label: "AWS", value: "aws" },
+      ],
+      INFO.target,
+    );
     // a restored copy never gets isolation "none": only no network, or a rule (without RMM / Mesh addresses)
-    const isolationOptions = [
-      { label: "No network at all", value: "no-network" },
-      { label: "Only what an isolation rule allows", value: "rule" },
-    ];
+    const isolationOptions = withInfo(
+      [
+        { label: "No network at all", value: "no-network" },
+        { label: "Only what an isolation rule allows", value: "rule" },
+      ],
+      INFO.isolation,
+    );
     const tkind = ref("agent-original");
     const isSuper = ref(false);
     const allClients = ref(false);
@@ -805,6 +865,8 @@ export default {
       targetAgents,
       agentsLoading,
       onTargetAgent,
+      INFO,
+      optionsInfo,
       targetKinds,
       isolationOptions,
       tkind,

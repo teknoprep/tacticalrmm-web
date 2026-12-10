@@ -95,6 +95,14 @@
           no-data-label="No validation schedules yet"
           @row-dblclick="(e, row) => rowDblClickTarget(e) && editSchedule(row)"
         >
+          <template v-slot:header-cell-isolation="props">
+            <q-th :props="props"
+              >{{ props.col.label }}
+              <BackupInfo
+                title="Isolation"
+                :text="optionsInfo(isolationInfoOptions)"
+            /></q-th>
+          </template>
           <template v-slot:body-cell-enabled="props">
             <q-td :props="props">
               <q-toggle
@@ -164,6 +172,20 @@
           no-data-label="No validation runs yet"
           @row-dblclick="(e, row) => rowDblClickTarget(e) && showRun(row)"
         >
+          <template v-slot:header-cell-isolation="props">
+            <q-th :props="props"
+              >{{ props.col.label }}
+              <BackupInfo
+                title="Isolation"
+                :text="optionsInfo(isolationInfoOptions)"
+            /></q-th>
+          </template>
+          <template v-slot:header-cell-ai="props">
+            <q-th :props="props"
+              >{{ props.col.label }}
+              <BackupInfo title="AI validation" :text="INFO.ai"
+            /></q-th>
+          </template>
           <template v-slot:body-cell-status="props">
             <q-td :props="props">
               <q-chip
@@ -284,7 +306,13 @@ import {
   fetchValidationRuns,
   cancelValidationRun,
 } from "@/api/backup";
-import { rowDblClickTarget } from "@/components/backup/backupFormat";
+import {
+  rowDblClickTarget,
+  INFO,
+  withInfo,
+  optionsInfo,
+} from "@/components/backup/backupFormat";
+import BackupInfo from "@/components/backup/BackupInfo.vue";
 import BackupValidationForm from "@/components/backup/BackupValidationForm.vue";
 import BackupValidationRunDialog from "@/components/backup/BackupValidationRunDialog.vue";
 import BackupValidationHosts from "@/components/backup/BackupValidationHosts.vue";
@@ -330,12 +358,22 @@ const actionsCol = (w) => ({
 
 export default {
   name: "BackupValidations",
+  components: { BackupInfo },
   props: {
     client: { type: [String, Number], default: null },
     search: { type: String, default: "" },
   },
   data() {
     return {
+      INFO,
+      isolationInfoOptions: withInfo(
+        [
+          { label: "None", value: "none" },
+          { label: "No network", value: "no-network" },
+          { label: "Rule", value: "rule" },
+        ],
+        INFO.isolation,
+      ),
       part: "schedules",
       loadingSchedules: false,
       loadingRuns: false,
@@ -413,6 +451,7 @@ export default {
   },
   methods: {
     rowDblClickTarget,
+    optionsInfo,
     statusColor: (s) => COLORS[s] || "grey-7",
     aiColor: (s) => AI_COLORS[s] || "grey-7",
     verdictColor: (v) =>

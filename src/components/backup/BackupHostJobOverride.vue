@@ -9,6 +9,7 @@
       <q-card-section class="q-pb-none text-caption bk-muted">
         Only this host is changed. A field with Inherit on follows the job
         (shown greyed); switch Inherit off to give this host its own value.
+        <BackupInfo title="Inherit" :text="INFO.inherit" />
       </q-card-section>
       <q-card-section class="bk-form" style="max-height: 68vh; overflow: auto">
         <q-inner-loading :showing="loading" />
@@ -56,7 +57,22 @@
             @update:model-value="(v) => (own.backuptype = v)"
             :options="typeOptions"
             label="Backup type"
-          />
+          >
+            <template v-slot:append>
+              <BackupInfo
+                title="Backup type"
+                :text="optionsInfo(typeOptions)"
+              />
+            </template>
+            <template v-slot:option="scope">
+              <q-item v-bind="scope.itemProps">
+                <q-item-section>{{ scope.opt.label }}</q-item-section>
+                <q-item-section v-if="scope.opt.info" side>
+                  <BackupInfo :text="scope.opt.info" />
+                </q-item-section>
+              </q-item>
+            </template>
+          </q-select>
         </div>
         <div
           v-if="['image', 'both'].includes(shown('backuptype'))"
@@ -87,7 +103,9 @@
             :model-value="!!shown('include_systemstate')"
             @update:model-value="(v) => (own.include_systemstate = v)"
             label="Include system state (Windows only, additive)"
-          />
+          >
+            <BackupInfo :text="INFO.systemState" />
+          </q-checkbox>
         </div>
         <div class="bk-muted" data-test="systemstate-help">
           Captures registry, boot files, SYSVOL and AD DS state as a separate
@@ -120,7 +138,9 @@
             :model-value="!!shown('all_drives')"
             @update:model-value="(v) => (own.all_drives = v)"
             label="All drives"
-          />
+          >
+            <BackupInfo :text="INFO.allDrives" />
+          </q-checkbox>
         </div>
 
         <div class="bk-ov-row">
@@ -207,7 +227,22 @@
             @update:model-value="(v) => (own.consistency = v)"
             :options="consistencyOptions"
             label="Consistency"
-          />
+          >
+            <template v-slot:append>
+              <BackupInfo
+                title="Consistency"
+                :text="optionsInfo(consistencyOptions)"
+              />
+            </template>
+            <template v-slot:option="scope">
+              <q-item v-bind="scope.itemProps">
+                <q-item-section>{{ scope.opt.label }}</q-item-section>
+                <q-item-section v-if="scope.opt.info" side>
+                  <BackupInfo :text="scope.opt.info" />
+                </q-item-section>
+              </q-item>
+            </template>
+          </q-select>
         </div>
 
         <div class="bk-ov-row">
@@ -250,7 +285,9 @@
             :model-value="!!shown('include_docker_config')"
             @update:model-value="(v) => (own.include_docker_config = v)"
             label="Include Docker configs"
-          />
+          >
+            <BackupInfo :text="INFO.dockerConfig" />
+          </q-checkbox>
         </div>
 
         <div class="bk-ov-row">
@@ -274,7 +311,22 @@
             @update:model-value="(v) => (own.notify_mode = v)"
             :options="notifyOptions"
             label="Email results (recipients come from the job)"
-          />
+          >
+            <template v-slot:append>
+              <BackupInfo
+                title="Email results"
+                :text="optionsInfo(notifyOptions)"
+              />
+            </template>
+            <template v-slot:option="scope">
+              <q-item v-bind="scope.itemProps">
+                <q-item-section>{{ scope.opt.label }}</q-item-section>
+                <q-item-section v-if="scope.opt.info" side>
+                  <BackupInfo :text="scope.opt.info" />
+                </q-item-section>
+              </q-item>
+            </template>
+          </q-select>
         </div>
       </q-card-section>
       <q-card-actions align="right">
@@ -312,6 +364,8 @@ import {
   saveBackupHostOverride,
   deleteBackupHostOverride,
 } from "@/api/backup";
+import { INFO, withInfo, optionsInfo } from "@/components/backup/backupFormat";
+import BackupInfo from "@/components/backup/BackupInfo.vue";
 
 // every field the override can set; null on the server = inherit
 const FIELDS = [
@@ -337,6 +391,7 @@ const NEVER = /^\/(dev|proc|sys|run|tmp)(\/|$)|^\/var\/tmp(\/|$)/;
 
 export default {
   name: "BackupHostJobOverride",
+  components: { BackupInfo },
   props: {
     job: { type: Object, required: true }, // { id, name }
     host: { type: Object, required: true }, // { agent_id, host, os }
@@ -384,24 +439,32 @@ export default {
       }
     }
 
-    const typeOptions = computed(() => {
-      const o = [
-        { label: "Files", value: "files" },
-        { label: "Image", value: "image" },
-        { label: "Files and image", value: "both" },
-      ];
-      return o;
-    });
-    const consistencyOptions = [
-      { label: "None (plain backup)", value: "none" },
-      { label: "Crash-consistent snapshot", value: "crash" },
-      { label: "App-consistent (database hooks)", value: "app" },
-    ];
-    const notifyOptions = [
-      { label: "No email", value: "none" },
-      { label: "Failures only", value: "fail" },
-      { label: "Failures and successes", value: "always" },
-    ];
+    const typeOptions = computed(() =>
+      withInfo(
+        [
+          { label: "Files", value: "files" },
+          { label: "Image", value: "image" },
+          { label: "Files and image", value: "both" },
+        ],
+        INFO.type,
+      ),
+    );
+    const consistencyOptions = withInfo(
+      [
+        { label: "None (plain backup)", value: "none" },
+        { label: "Crash-consistent snapshot", value: "crash" },
+        { label: "App-consistent (database hooks)", value: "app" },
+      ],
+      INFO.consistency,
+    );
+    const notifyOptions = withInfo(
+      [
+        { label: "No email", value: "none" },
+        { label: "Failures only", value: "fail" },
+        { label: "Failures and successes", value: "always" },
+      ],
+      INFO.notify,
+    );
 
     // Drives to pick from: the agent's disks (Windows drive letters) and the volumes the
     // runner saw on its last run (both OSes). A Linux disk's device name (/dev/sda1) is not a
@@ -539,6 +602,8 @@ export default {
       excludesEdit,
       hooksText,
       hooksEdit,
+      INFO,
+      optionsInfo,
       typeOptions,
       consistencyOptions,
       notifyOptions,

@@ -2,6 +2,27 @@
   <div class="column no-wrap bk-logview">
     <div class="row items-center q-gutter-xs q-mb-xs">
       <q-btn
+        v-if="fetcher"
+        dense
+        flat
+        no-caps
+        size="sm"
+        icon="refresh"
+        label="Refresh"
+        :loading="busy"
+        @click="refresh"
+      />
+      <q-toggle
+        v-if="fetcher"
+        v-model="autoRefresh"
+        dense
+        size="sm"
+        label="Auto-refresh (5 s)"
+      />
+      <span v-if="fetcher && updatedText" class="text-caption bk-muted">{{
+        updatedText
+      }}</span>
+      <q-btn
         dense
         flat
         no-caps
@@ -94,7 +115,7 @@ import {
 } from "vue";
 import { useQuasar, copyToClipboard } from "quasar";
 
-const POLL_MS = 3000;
+const POLL_MS = 5000;
 const MAX_LIVE_MS = 60 * 60 * 1000;
 const TERMINAL = ["ok", "warn", "error", "cancelled"];
 
@@ -119,10 +140,22 @@ export default {
     const stoppedReason = ref("");
     const stick = ref(true);
     const shown = computed(() => (props.fetcher ? live.value : props.text));
+    const autoRefresh = ref(true);
+    const lastAt = ref(0);
+    const now = ref(Date.now());
+    const busy = ref(false);
+    // one poll timer, one in-flight request: polls never overlap
     let timer = null;
+    let ticker = null;
     let closed = false;
     let startedAt = 0;
     let errors = 0;
+    const updatedText = computed(() => {
+      if (!lastAt.value) return "";
+      const s = Math.max(0, Math.round((now.value - lastAt.value) / 1000));
+      return s < 2 ? "updated just now" : `updated ${s} s ago`;
+    });
+    const isHidden = () => document.visibilityState === "hidden";
 
     function scrollToEnd() {
       nextTick(() => {
@@ -139,22 +172,34 @@ export default {
       stick.value = true;
       scrollToEnd();
     }
-    function stop(reason) {
+    function clearTimer() {
       if (timer) clearTimeout(timer);
       timer = null;
+    }
+    function stop(reason) {
+      clearTimer();
       if (reason) {
         state.value = "stopped";
         stoppedReason.value = reason;
       }
     }
+    function schedule(ms = POLL_MS) {
+      clearTimer();
+      if (closed || !autoRefresh.value || isHidden()) return;
+      if (state.value === "finished" || state.value === "stopped") return;
+      timer = setTimeout(() => poll(), ms);
+    }
 
     async function poll(burst = 0) {
-      if (closed) return;
+      if (closed || busy.value) return;
+      clearTimer();
+      busy.value = true;
       let d;
       try {
         d = await props.fetcher(offset.value);
         errors = 0;
       } catch (e) {
+        busy.value = false;
         const code = e?.response?.status;
         errors += 1;
         if (code === 403 || code === 404 || errors >= 5) {
@@ -162,10 +207,13 @@ export default {
           emit("loaded");
           return;
         }
-        timer = setTimeout(poll, POLL_MS);
+        schedule();
         return;
       }
+      busy.value = false;
       if (closed) return;
+      lastAt.value = Date.now();
+      now.value = lastAt.value;
       if (d.chunk) {
         live.value += d.chunk;
         if (stick.value) scrollToEnd();
@@ -175,6 +223,7 @@ export default {
       emit("loaded");
       if (d.eof) {
         state.value = "finished";
+        autoRefresh.value = false;
         stop();
         return;
       }
@@ -189,17 +238,39 @@ export default {
         stop("Live updates stopped after 60 minutes");
         return;
       }
-      timer = setTimeout(poll, POLL_MS);
+      schedule();
+    }
+
+    function refresh() {
+      if (!props.fetcher || busy.value) return;
+      errors = 0;
+      if (state.value === "stopped") state.value = "";
+      startedAt = Date.now();
+      poll();
+    }
+    watch(autoRefresh, (on) => {
+      if (!on) clearTimer();
+      else refresh();
+    });
+    function onVisibility() {
+      if (isHidden()) clearTimer();
+      else if (autoRefresh.value && !busy.value && !timer) refresh();
     }
 
     onMounted(() => {
       if (!props.fetcher) return;
       startedAt = Date.now();
+      document.addEventListener("visibilitychange", onVisibility);
+      ticker = setInterval(() => {
+        if (!isHidden()) now.value = Date.now();
+      }, 1000);
       poll();
     });
     onBeforeUnmount(() => {
       closed = true;
       stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (ticker) clearInterval(ticker);
     });
     watch(
       () => props.fetcher,
@@ -237,6 +308,10 @@ export default {
       state,
       stoppedReason,
       stick,
+      autoRefresh,
+      busy,
+      updatedText,
+      refresh,
       onScroll,
       jumpToLive,
       copy,

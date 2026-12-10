@@ -112,7 +112,22 @@
               emit-value
               map-options
               label="Backup type"
-            />
+            >
+              <template v-slot:append>
+                <BackupInfo
+                  title="Backup type"
+                  :text="optionsInfo(typeOptions)"
+                />
+              </template>
+              <template v-slot:option="scope">
+                <q-item v-bind="scope.itemProps">
+                  <q-item-section>{{ scope.opt.label }}</q-item-section>
+                  <q-item-section v-if="scope.opt.info" side>
+                    <BackupInfo :text="scope.opt.info" />
+                  </q-item-section>
+                </q-item>
+              </template>
+            </q-select>
             <q-select
               class="col-6"
               outlined
@@ -128,16 +143,34 @@
                   ? 'Image backups need Crash or App consistency'
                   : ''
               "
-            />
+            >
+              <template v-slot:append>
+                <BackupInfo
+                  title="Consistency"
+                  :text="optionsInfo(consistencyOptions)"
+                />
+              </template>
+              <template v-slot:option="scope">
+                <q-item v-bind="scope.itemProps">
+                  <q-item-section>{{ scope.opt.label }}</q-item-section>
+                  <q-item-section v-if="scope.opt.info" side>
+                    <BackupInfo :text="scope.opt.info" />
+                  </q-item-section>
+                </q-item>
+              </template>
+            </q-select>
           </div>
-          <q-checkbox
-            dense
-            class="self-start"
-            data-test="include-systemstate"
-            v-model="state.include_systemstate"
-            :disable="state.os_target === 'linux'"
-            label="Include system state (Windows only, additive)"
-          />
+          <div class="row items-center no-wrap">
+            <q-checkbox
+              dense
+              class="self-start"
+              data-test="include-systemstate"
+              v-model="state.include_systemstate"
+              :disable="state.os_target === 'linux'"
+              label="Include system state (Windows only, additive)"
+            />
+            <BackupInfo :text="INFO.systemState" />
+          </div>
           <div class="bk-muted" data-test="systemstate-help">
             Captures registry, boot files, SYSVOL and AD DS state as a separate
             small snapshot. Included automatically inside an image; tick it when
@@ -171,12 +204,15 @@
             System state is already inside the image, but a separate system
             state snapshot is still useful for surgical restores.
           </div>
-          <q-checkbox
-            dense
-            class="self-start"
-            v-model="state.all_drives"
-            label="All drives (choose per host)"
-          />
+          <div class="row items-center no-wrap">
+            <q-checkbox
+              dense
+              class="self-start"
+              v-model="state.all_drives"
+              label="All drives (choose per host)"
+            />
+            <BackupInfo :text="INFO.allDrives" />
+          </div>
           <div v-if="state.all_drives" class="bk-note">
             Pick the drives per host in Hosts. Without a pick, every local drive
             is backed up (never devices, /proc, /sys, /run, /tmp, network or
@@ -281,7 +317,11 @@
               type="number"
               min="0"
               label="Spread starts over (min)"
-            />
+            >
+              <template v-slot:append>
+                <BackupInfo :text="INFO.jitter" />
+              </template>
+            </q-input>
           </div>
           <div class="bk-days">
             <q-btn-toggle
@@ -307,7 +347,7 @@
             />
           </div>
 
-          <div class="bk-heading">Keep</div>
+          <div class="bk-heading">Keep<BackupInfo :text="INFO.keep" /></div>
           <div class="row q-col-gutter-x-sm">
             <q-input
               class="col-3"
@@ -351,12 +391,15 @@
               label="Run timeout (minutes)"
             />
           </div>
-          <q-checkbox
-            dense
-            class="self-start"
-            v-model="noTimeout"
-            label="Never time out (no limit)"
-          />
+          <div class="row items-center no-wrap">
+            <q-checkbox
+              dense
+              class="self-start"
+              v-model="noTimeout"
+              label="Never time out (no limit)"
+            />
+            <BackupInfo :text="INFO.timeout" />
+          </div>
           <div class="bk-note">
             How long a run may take before it is stopped; a run includes waiting
             for the host's lock. With no limit a run can go on for days and is
@@ -367,12 +410,15 @@
             Every restore point is a full, self-contained backup (deduplicated).
             Pruning and a sample read-back check run on Sundays.
           </div>
-          <q-checkbox
-            dense
-            class="self-start"
-            v-model="state.include_docker_config"
-            label="Include Docker configs"
-          />
+          <div class="row items-center no-wrap">
+            <q-checkbox
+              dense
+              class="self-start"
+              v-model="state.include_docker_config"
+              label="Include Docker configs"
+            />
+            <BackupInfo :text="INFO.dockerConfig" />
+          </div>
           <div class="bk-note">
             Backs up /docker, /etc/docker, detected compose files and an export
             of containers, images and compose config. Needs Docker on the host;
@@ -390,7 +436,22 @@
               emit-value
               map-options
               label="Email results"
-            />
+            >
+              <template v-slot:append>
+                <BackupInfo
+                  title="Email results"
+                  :text="optionsInfo(notifyOptions)"
+                />
+              </template>
+              <template v-slot:option="scope">
+                <q-item v-bind="scope.itemProps">
+                  <q-item-section>{{ scope.opt.label }}</q-item-section>
+                  <q-item-section v-if="scope.opt.info" side>
+                    <BackupInfo :text="scope.opt.info" />
+                  </q-item-section>
+                </q-item>
+              </template>
+            </q-select>
             <q-select
               class="col-7"
               outlined
@@ -442,7 +503,13 @@ import { ref, computed, onMounted, watch } from "vue";
 import { useDialogPluginComponent, useQuasar } from "quasar";
 import { saveBackupPolicy, fetchBackupStorage } from "@/api/backup";
 import { fetchClients } from "@/api/clients";
-import { DAYS } from "@/components/backup/backupFormat";
+import {
+  DAYS,
+  INFO,
+  withInfo,
+  optionsInfo,
+} from "@/components/backup/backupFormat";
+import BackupInfo from "@/components/backup/BackupInfo.vue";
 
 const lines = (t) =>
   (t || "")
@@ -466,6 +533,7 @@ function allTimezones() {
 
 export default {
   name: "BackupJobForm",
+  components: { BackupInfo },
   props: {
     job: { type: Object, default: null },
     defaultClient: { type: Number, default: null },
@@ -591,24 +659,32 @@ export default {
       { label: "Linux only", value: "linux" },
       { label: "Windows only", value: "windows" },
     ];
-    const typeOptions = computed(() => {
-      const o = [
-        { label: "Files", value: "files" },
-        { label: "Image", value: "image" },
-        { label: "Files and image", value: "both" },
-      ];
-      return o;
-    });
-    const consistencyOptions = [
-      { label: "None (plain backup)", value: "none" },
-      { label: "Crash-consistent snapshot", value: "crash" },
-      { label: "App-consistent (database hooks)", value: "app" },
-    ];
-    const notifyOptions = [
-      { label: "No email", value: "none" },
-      { label: "Failures only", value: "fail" },
-      { label: "Failures and successes", value: "always" },
-    ];
+    const typeOptions = computed(() =>
+      withInfo(
+        [
+          { label: "Files", value: "files" },
+          { label: "Image", value: "image" },
+          { label: "Files and image", value: "both" },
+        ],
+        INFO.type,
+      ),
+    );
+    const consistencyOptions = withInfo(
+      [
+        { label: "None (plain backup)", value: "none" },
+        { label: "Crash-consistent snapshot", value: "crash" },
+        { label: "App-consistent (database hooks)", value: "app" },
+      ],
+      INFO.consistency,
+    );
+    const notifyOptions = withInfo(
+      [
+        { label: "No email", value: "none" },
+        { label: "Failures only", value: "fail" },
+        { label: "Failures and successes", value: "always" },
+      ],
+      INFO.notify,
+    );
     const needsSnapshot = computed(
       () =>
         ["image", "both"].includes(state.value.backuptype) &&
@@ -712,6 +788,8 @@ export default {
       tzFiltered,
       saving,
       DAYS,
+      INFO,
+      optionsInfo,
       onClient,
       toggleDay,
       applyPreset,

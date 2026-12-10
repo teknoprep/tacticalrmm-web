@@ -102,7 +102,22 @@
             label="Isolation"
             :hint="isolationHint"
             hide-bottom-space
-          />
+          >
+            <template v-slot:append>
+              <BackupInfo
+                title="Isolation"
+                :text="optionsInfo(isolationOptions)"
+              />
+            </template>
+            <template v-slot:option="scope">
+              <q-item v-bind="scope.itemProps">
+                <q-item-section>{{ scope.opt.label }}</q-item-section>
+                <q-item-section side>
+                  <BackupInfo :text="scope.opt.info" />
+                </q-item-section>
+              </q-item>
+            </template>
+          </q-select>
           <q-select
             v-if="state.isolation_mode === 'rule'"
             outlined
@@ -116,7 +131,11 @@
             hint="Applied automatically on the Proxmox host when the VM is created"
             hide-bottom-space
             :rules="[req]"
-          />
+          >
+            <template v-slot:append>
+              <BackupInfo :text="INFO.isolationRule" />
+            </template>
+          </q-select>
           <div
             v-if="state.isolation_mode === 'rule' && selectedRule"
             class="text-caption bk-muted"
@@ -141,12 +160,18 @@
             label="AI validation"
             hint="None, or an AI template that judges the restored VM. Advisory: it never decides pass or fail."
             hide-bottom-space
-          />
+          >
+            <template v-slot:append>
+              <BackupInfo title="AI validation" :text="INFO.ai" />
+            </template>
+          </q-select>
           <div v-if="state.ai_template" class="q-mb-xs">
             <q-checkbox
               v-model="state.ai_required"
               label="Require AI pass to count as healthy"
-            />
+            >
+              <BackupInfo :text="INFO.ai" />
+            </q-checkbox>
             <div class="text-caption bk-muted">
               If the AI does not answer "pass" the run is shown as a
               <b>warning</b>, not a failure. The pass/fail verdict still comes
@@ -185,7 +210,11 @@
               label="Sample files"
               hide-bottom-space
               :rules="[range(1, 500)]"
-            />
+            >
+              <template v-slot:append>
+                <BackupInfo :text="INFO.sampleFiles" />
+              </template>
+            </q-input>
             <q-input
               class="col-4"
               outlined
@@ -196,7 +225,11 @@
               label="Max sample size (MB)"
               hide-bottom-space
               :rules="[range(1, 4096)]"
-            />
+            >
+              <template v-slot:append>
+                <BackupInfo :text="INFO.sampleMaxMb" />
+              </template>
+            </q-input>
             <q-input
               class="col-4"
               outlined
@@ -207,7 +240,11 @@
               label="Max restore (GB)"
               hide-bottom-space
               :rules="[range(1, 100000)]"
-            />
+            >
+              <template v-slot:append>
+                <BackupInfo :text="INFO.maxRestoreGb" />
+              </template>
+            </q-input>
           </div>
           <div class="row q-col-gutter-sm">
             <q-input
@@ -285,9 +322,12 @@ import {
   saveValidationSchedule,
 } from "@/api/backup";
 import { fetchClients } from "@/api/clients";
+import { INFO, withInfo, optionsInfo } from "@/components/backup/backupFormat";
+import BackupInfo from "@/components/backup/BackupInfo.vue";
 
 export default {
   name: "BackupValidationForm",
+  components: { BackupInfo },
   props: {
     schedule: { type: Object, default: null },
     defaultClient: { type: Number, default: null },
@@ -370,14 +410,17 @@ export default {
         .map((t) => ({ label: `${t.name} (${t.os})`, value: t.id })),
     );
 
-    const isolationOptions = [
-      { label: "None (host's own bridge, firewall only)", value: "none" },
-      { label: "No network (the VM gets no NIC)", value: "no-network" },
-      {
-        label: "Rule (allow only what an isolation rule lists)",
-        value: "rule",
-      },
-    ];
+    const isolationOptions = withInfo(
+      [
+        { label: "None (host's own bridge, firewall only)", value: "none" },
+        { label: "No network (the VM gets no NIC)", value: "no-network" },
+        {
+          label: "Rule (allow only what an isolation rule lists)",
+          value: "rule",
+        },
+      ],
+      INFO.isolation,
+    );
     const isolationHint = computed(
       () =>
         ({
@@ -550,6 +593,8 @@ export default {
       backendOptions,
       vhostOptions,
       templateOptions,
+      INFO,
+      optionsInfo,
       isolationOptions,
       isolationHint,
       ruleOptions,
