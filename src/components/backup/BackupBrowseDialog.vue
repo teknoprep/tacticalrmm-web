@@ -184,7 +184,7 @@ export default {
       try {
         let r = await browseBackupStorage(props.storageId, body);
         const t0 = Date.now();
-        while (r.status === "pending") {
+        while (r.status === "pending" || r.status === "dispatched") {
           if (stopped) return null;
           if (Date.now() - t0 > MAX_MS) {
             message.value =
@@ -192,18 +192,31 @@ export default {
             return null;
           }
           await new Promise((res) => setTimeout(res, POLL_MS));
-          r = await fetchBackupBrowse(r.id, { offset: 0, limit: 5000 });
+          r = await fetchBackupBrowse(r.id, { offset: 0, limit: 1000 });
         }
         if (r.status !== "done") {
-          message.value = `Browse failed (${r.status})`;
+          message.value = r.error || `Browse failed (${r.status})`;
           return null;
         }
-        if (!Array.isArray(r.result) || r.result === undefined)
-          r = await fetchBackupBrowse(r.id, { offset: 0, limit: 5000 });
+        // the API answers {snapshots: [...]} or {entries: [...]}, paged (max 1000 per call)
+        const key = body.op === "ls" ? "entries" : "snapshots";
+        const all = [...(r[key] || [])];
+        while (all.length < r.total && !stopped) {
+          const page = await fetchBackupBrowse(r.id, {
+            offset: all.length,
+            limit: 1000,
+          });
+          if (!(page[key] || []).length) break;
+          all.push(...page[key]);
+        }
+        r = { ...r, [key]: all };
         return r;
       } catch (e) {
-        if (e && e.response && e.response.status === 409)
-          message.value = "The agent is offline.";
+        const d = e && e.response && e.response.data;
+        message.value =
+          e && e.response && e.response.status === 409
+            ? "The agent is offline."
+            : (d && d.detail) || "Browse request failed.";
         return null;
       } finally {
         working.value = false;
@@ -219,7 +232,7 @@ export default {
         path: "",
       });
       if (!r) return;
-      snapshots.value = r.result || [];
+      snapshots.value = r.snapshots || [];
       step.value = 2;
     }
 
@@ -239,7 +252,7 @@ export default {
       });
       if (!r) return null;
       if (r.truncated) truncated.value = true;
-      return (r.result || []).map(toNode);
+      return (r.entries || []).map(toNode);
     }
 
     async function openSnapshot(row) {
