@@ -121,3 +121,42 @@ export async function sendBackupNotify(id) {
   const { data } = await axios.post(`${baseUrl}/notify/${id}/send/`);
   return data;
 }
+
+// browse + restore
+export async function browseBackupStorage(storageId, payload) {
+  const { data } = await axios.post(
+    `${baseUrl}/storage/${storageId}/browse/`,
+    payload,
+  );
+  return data;
+}
+
+export async function fetchBackupBrowse(id, params = {}) {
+  const { data } = await axios.get(`${baseUrl}/browse/${id}/`, { params });
+  return data;
+}
+
+export async function fetchBackupRestores(params = {}) {
+  const { data } = await axios.get(`${baseUrl}/restores/`, { params });
+  return data;
+}
+
+export async function createBackupRestore(payload) {
+  const { data } = await axios.post(`${baseUrl}/restores/`, payload);
+  return data;
+}
+
+export async function fetchBackupRestore(id) {
+  const { data } = await axios.get(`${baseUrl}/restores/${id}/`);
+  return data;
+}
+
+export async function fetchBackupRestoreLog(id) {
+  const { data } = await axios.get(`${baseUrl}/restores/${id}/log/`);
+  return data;
+}
+
+export async function cancelBackupRestore(id) {
+  const { data } = await axios.post(`${baseUrl}/restores/${id}/cancel/`);
+  return data;
+}

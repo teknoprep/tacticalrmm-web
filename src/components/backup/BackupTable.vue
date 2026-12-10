@@ -27,6 +27,11 @@
       <q-tab name="jobs" icon="event_repeat" label="Backup Jobs" />
       <q-tab name="locations" icon="storage" label="Backup Locations" />
       <q-tab name="history" icon="history" label="History" />
+      <q-tab
+        name="restores"
+        icon="settings_backup_restore"
+        label="Restore Jobs"
+      />
       <q-tab name="reports" icon="assessment" label="Reports" />
     </q-tabs>
     <q-separator />
@@ -59,6 +64,9 @@
           :stale="summary.stale_after_hours"
         />
       </q-tab-panel>
+      <q-tab-panel name="restores" class="q-pa-none">
+        <BackupRestores :client="client" :search="search" />
+      </q-tab-panel>
       <q-tab-panel name="reports" class="q-pa-none">
         <BackupReports :client="client" :site="site" :search="search" />
       </q-tab-panel>
@@ -72,6 +80,7 @@ import BackupHosts from "@/components/backup/BackupHosts.vue";
 import BackupJobs from "@/components/backup/BackupJobs.vue";
 import BackupLocations from "@/components/backup/BackupLocations.vue";
 import BackupRuns from "@/components/backup/BackupRuns.vue";
+import BackupRestores from "@/components/backup/BackupRestores.vue";
 import BackupReports from "@/components/backup/BackupReports.vue";
 
 export default {
@@ -81,6 +90,7 @@ export default {
     BackupJobs,
     BackupLocations,
     BackupRuns,
+    BackupRestores,
     BackupReports,
   },
   props: {

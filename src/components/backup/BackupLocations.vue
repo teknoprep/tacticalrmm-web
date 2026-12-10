@@ -85,6 +85,14 @@
       </template>
       <template v-slot:body-cell-actions="props">
         <q-td :props="props" auto-width class="bk-actions">
+          <q-btn
+            dense
+            flat
+            size="sm"
+            icon="mdi-folder-search-outline"
+            @click="browse(props.row)"
+            ><q-tooltip>Browse backups</q-tooltip></q-btn
+          >
           <q-btn dense flat size="sm" icon="edit" @click="edit(props.row)"
             ><q-tooltip>Edit</q-tooltip></q-btn
           >
@@ -111,6 +119,7 @@ import {
   rowDblClickTarget,
 } from "@/components/backup/backupFormat";
 import BackupLocationForm from "@/components/backup/BackupLocationForm.vue";
+import BackupBrowseDialog from "@/components/backup/BackupBrowseDialog.vue";
 
 export default {
   name: "BackupLocations",
@@ -197,6 +206,16 @@ export default {
       } finally {
         this.loading = false;
       }
+    },
+    browse(row) {
+      this.$q.dialog({
+        component: BackupBrowseDialog,
+        componentProps: {
+          storageId: row.id,
+          storageName: row.name,
+          client: row.client,
+        },
+      });
     },
     edit(row) {
       this.$q
