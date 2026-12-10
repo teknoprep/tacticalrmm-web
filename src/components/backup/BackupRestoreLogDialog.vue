@@ -12,9 +12,10 @@
       <q-card-section>
         <q-inner-loading :showing="loading" />
         <BackupLogView
-          :text="log"
+          :fetcher="fetcher"
           :empty="loading ? '' : 'No log yet.'"
           :filename="`restore-${restoreId}`"
+          @loaded="loading = false"
         />
       </q-card-section>
     </q-card>
@@ -22,7 +23,7 @@
 </template>
 
 <script>
-import { ref, onMounted } from "vue";
+import { ref } from "vue";
 import { useDialogPluginComponent } from "quasar";
 import { fetchBackupRestoreLog } from "@/api/backup";
 import BackupLogView from "@/components/backup/BackupLogView.vue";
@@ -34,17 +35,10 @@ export default {
   emits: [...useDialogPluginComponent.emits],
   setup(props) {
     const { dialogRef, onDialogHide } = useDialogPluginComponent();
-    const log = ref("");
     const loading = ref(true);
-    onMounted(async () => {
-      try {
-        const d = await fetchBackupRestoreLog(props.restoreId);
-        log.value = typeof d === "string" ? d : d.log || "";
-      } finally {
-        loading.value = false;
-      }
-    });
-    return { dialogRef, onDialogHide, log, loading };
+    // live log while the restore runs: the view polls with the byte offset it holds
+    const fetcher = (offset) => fetchBackupRestoreLog(props.restoreId, offset);
+    return { dialogRef, onDialogHide, fetcher, loading };
   },
 };
 </script>

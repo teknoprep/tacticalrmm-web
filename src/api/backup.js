@@ -26,8 +26,17 @@ export async function cancelBackupRun(id) {
   return data;
 }
 
-export async function fetchBackupRunLog(id) {
-  const { data } = await axios.get(`${baseUrl}/runs/${id}/log/`);
+// Without `offset`: the whole log (old behaviour). With it: { offset, chunk, eof, status, summary }
+// holding only the bytes after `offset` (live log polling; errors are not toasted, the poller retries).
+export async function fetchBackupRunLog(id, offset) {
+  if (offset === undefined) {
+    const { data } = await axios.get(`${baseUrl}/runs/${id}/log/`);
+    return data;
+  }
+  const { data } = await axios.get(`${baseUrl}/runs/${id}/log/`, {
+    params: { offset },
+    skipGlobalErrorNotify: true,
+  });
   return data;
 }
 
@@ -179,8 +188,17 @@ export async function fetchBackupRestore(id) {
   return data;
 }
 
-export async function fetchBackupRestoreLog(id) {
-  const { data } = await axios.get(`${baseUrl}/restores/${id}/log/`);
+// Without `offset`: the whole log (old behaviour). With it: { offset, chunk, eof, status, summary }
+// holding only the bytes after `offset` (live log polling; errors are not toasted, the poller retries).
+export async function fetchBackupRestoreLog(id, offset) {
+  if (offset === undefined) {
+    const { data } = await axios.get(`${baseUrl}/restores/${id}/log/`);
+    return data;
+  }
+  const { data } = await axios.get(`${baseUrl}/restores/${id}/log/`, {
+    params: { offset },
+    skipGlobalErrorNotify: true,
+  });
   return data;
 }
 
@@ -264,8 +282,17 @@ export async function fetchValidationRun(id) {
   return data;
 }
 
-export async function fetchValidationRunLog(id) {
-  const { data } = await axios.get(`${vUrl}/runs/${id}/log/`);
+// Without `offset`: the whole log (old behaviour). With it: { offset, chunk, eof, status, summary }
+// holding only the bytes after `offset` (live log polling; errors are not toasted, the poller retries).
+export async function fetchValidationRunLog(id, offset) {
+  if (offset === undefined) {
+    const { data } = await axios.get(`${vUrl}/runs/${id}/log/`);
+    return data;
+  }
+  const { data } = await axios.get(`${vUrl}/runs/${id}/log/`, {
+    params: { offset },
+    skipGlobalErrorNotify: true,
+  });
   return data;
 }
 

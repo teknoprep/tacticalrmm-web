@@ -108,7 +108,7 @@
         </div>
         <BackupLogView
           v-if="tab === 'log'"
-          :text="log"
+          :fetcher="logFetcher"
           :empty="loading ? '' : 'No log yet.'"
           :filename="`validation-run-${runId}`"
         />
@@ -160,7 +160,8 @@ export default {
     const $q = useQuasar();
     const tab = ref(props.initialTab);
     const run = ref(null);
-    const log = ref("");
+    // live log while the run is active: the view polls with the byte offset it holds
+    const logFetcher = (offset) => fetchValidationRunLog(props.runId, offset);
     const loading = ref(true);
 
     const checks = computed(() =>
@@ -198,8 +199,6 @@ export default {
     onMounted(async () => {
       try {
         run.value = await fetchValidationRun(props.runId);
-        const d = await fetchValidationRunLog(props.runId);
-        log.value = typeof d === "string" ? d : d.log || "";
       } catch (e) {
         /* interceptor notifies */
       } finally {
@@ -227,7 +226,7 @@ export default {
       onDialogHide,
       tab,
       run,
-      log,
+      logFetcher,
       loading,
       checks,
       summary,

@@ -18,9 +18,11 @@
       <q-card-section>
         <q-inner-loading :showing="loading" />
         <BackupLogView
-          :text="log"
+          :fetcher="fetcher"
           :empty="loading ? '' : 'No log was reported for this run.'"
           :filename="`backup-run-${runId}`"
+          @update="onUpdate"
+          @loaded="loading = false"
         />
       </q-card-section>
     </q-card>
@@ -28,7 +30,7 @@
 </template>
 
 <script>
-import { ref, onMounted } from "vue";
+import { ref } from "vue";
 import { useDialogPluginComponent } from "quasar";
 import { fetchBackupRunLog } from "@/api/backup";
 import BackupLogView from "@/components/backup/BackupLogView.vue";
@@ -44,21 +46,24 @@ export default {
   emits: [...useDialogPluginComponent.emits],
   setup(props) {
     const { dialogRef, onDialogHide } = useDialogPluginComponent();
-    const log = ref("");
     const message = ref("");
     const summary = ref(null);
     const loading = ref(true);
-    onMounted(async () => {
-      try {
-        const d = await fetchBackupRunLog(props.runId);
-        log.value = d.log;
-        message.value = d.message;
-        summary.value = d.summary && d.summary.files ? d.summary : null;
-      } finally {
-        loading.value = false;
-      }
-    });
-    return { dialogRef, onDialogHide, log, message, summary, loading };
+    // live log: the view polls this with the byte offset it already holds
+    const fetcher = (offset) => fetchBackupRunLog(props.runId, offset);
+    function onUpdate(d) {
+      message.value = d.message;
+      summary.value = d.summary && d.summary.files ? d.summary : null;
+    }
+    return {
+      dialogRef,
+      onDialogHide,
+      fetcher,
+      onUpdate,
+      message,
+      summary,
+      loading,
+    };
   },
 };
 </script>
