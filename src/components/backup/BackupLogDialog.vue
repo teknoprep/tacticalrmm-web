@@ -6,6 +6,9 @@
     >
       <q-bar>
         Backup log — {{ title }} (run {{ runId }})
+        <span v-if="timeout" class="q-ml-md text-caption bk-muted"
+          >Timeout: {{ timeout }}</span
+        >
         <q-space />
         <q-btn dense flat icon="close" v-close-popup />
       </q-bar>
@@ -32,6 +35,7 @@
 <script>
 import { ref } from "vue";
 import { useDialogPluginComponent } from "quasar";
+import { timeoutText } from "@/components/backup/backupFormat";
 import { fetchBackupRunLog } from "@/api/backup";
 import BackupLogView from "@/components/backup/BackupLogView.vue";
 import BackupRunSummary from "@/components/backup/BackupRunSummary.vue";
@@ -49,10 +53,13 @@ export default {
     const message = ref("");
     const summary = ref(null);
     const loading = ref(true);
+    const timeout = ref("");
     // live log: the view polls this with the byte offset it already holds
     const fetcher = (offset) => fetchBackupRunLog(props.runId, offset);
     function onUpdate(d) {
       message.value = d.message;
+      if ("timeout_minutes" in d)
+        timeout.value = timeoutText(d.timeout_minutes);
       summary.value = d.summary && d.summary.files ? d.summary : null;
     }
     return {
@@ -62,6 +69,7 @@ export default {
       onUpdate,
       message,
       summary,
+      timeout,
       loading,
     };
   },

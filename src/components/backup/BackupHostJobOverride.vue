@@ -58,6 +58,14 @@
             label="Backup type"
           />
         </div>
+        <div v-if="os !== 'windows'" class="bk-note">
+          System state only runs on Windows hosts; other hosts in this job fall
+          back to Files.
+        </div>
+        <div v-if="!saved" class="bk-note text-orange-9">
+          This host is not saved in the job yet — save the job to apply the
+          override.
+        </div>
 
         <div v-if="os === 'windows'" class="bk-ov-row">
           <q-toggle
@@ -314,6 +322,7 @@ export default {
   props: {
     job: { type: Object, required: true }, // { id, name }
     host: { type: Object, required: true }, // { agent_id, host, os }
+    saved: { type: Boolean, default: true }, // false: ticked, membership not saved yet
   },
   emits: [...useDialogPluginComponent.emits],
   setup(props) {
@@ -361,10 +370,9 @@ export default {
       const o = [
         { label: "Files", value: "files" },
         { label: "Image", value: "image" },
-        { label: "Both", value: "both" },
+        { label: "Files and image", value: "both" },
+        { label: "System state (Windows)", value: "systemstate" },
       ];
-      if (os.value === "windows")
-        o.push({ label: "System state (Windows)", value: "systemstate" });
       return o;
     });
     const consistencyOptions = [

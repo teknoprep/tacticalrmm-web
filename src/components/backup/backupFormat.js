@@ -2,6 +2,13 @@
 
 export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+// "none" for a job/run without a limit (null or 0), else "360 min"
+export function timeoutText(m) {
+  return m === null || m === undefined || Number(m) === 0
+    ? "none"
+    : `${Number(m)} min`;
+}
+
 export function humanBytes(n) {
   const v = Number(n) || 0;
   if (v < 1024) return `${v} B`;

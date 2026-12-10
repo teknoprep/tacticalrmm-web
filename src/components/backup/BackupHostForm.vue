@@ -38,7 +38,7 @@
                   {{
                     canCustomize(j)
                       ? "Change this job for this host only"
-                      : "Save the host into the job first"
+                      : "Tick the job for this host first"
                   }}
                 </q-tooltip>
               </q-btn>
@@ -117,11 +117,12 @@ export default {
     }
 
     function canCustomize(j) {
-      // only for a saved assignment of a job this host really runs
+      // ticked here, or already saved; the override saves through its own endpoint
       return (
         osOk(j) &&
-        props.host.jobs.some((x) => x.id === j.id) &&
-        chosen.value.includes(j.id)
+        inScope(j) &&
+        (chosen.value.includes(j.id) ||
+          props.host.jobs.some((x) => x.id === j.id))
       );
     }
     function customize(j) {
@@ -134,6 +135,7 @@ export default {
             host: props.host.host,
             os: props.host.os,
           },
+          saved: props.host.jobs.some((x) => x.id === j.id),
         },
       });
     }

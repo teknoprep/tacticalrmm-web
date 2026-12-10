@@ -130,6 +130,14 @@
               "
             />
           </div>
+          <div
+            v-if="state.os_target !== 'windows'"
+            class="bk-note"
+            data-test="systemstate-note"
+          >
+            System state only runs on Windows hosts; other hosts in this job
+            fall back to Files.
+          </div>
           <q-checkbox
             v-if="
               state.os_target === 'windows' &&
@@ -324,8 +332,21 @@
               v-model.number="state.timeout_minutes"
               type="number"
               min="10"
-              label="Timeout (min)"
+              :disable="noTimeout"
+              label="Run timeout (minutes)"
             />
+          </div>
+          <q-checkbox
+            dense
+            class="self-start"
+            v-model="noTimeout"
+            label="Never time out (no limit)"
+          />
+          <div class="bk-note">
+            How long a run may take before it is stopped; a run includes waiting
+            for the host's lock. With no limit a run can go on for days and is
+            only ended when it finishes, is stopped by hand, or its agent goes
+            offline.
           </div>
           <div class="bk-note">
             Every restore point is a full, self-contained backup (deduplicated).
@@ -458,7 +479,8 @@ export default {
         Intl.DateTimeFormat().resolvedOptions().timeZone ||
         "America/New_York",
       jitter_seconds: j.jitter_seconds ?? 1800,
-      timeout_minutes: j.timeout_minutes || 360,
+      timeout_minutes:
+        j.timeout_minutes === undefined ? 360 : (j.timeout_minutes ?? null),
       keep_daily: j.keep_daily ?? 14,
       keep_weekly: j.keep_weekly ?? 8,
       keep_monthly: j.keep_monthly ?? 12,
@@ -492,6 +514,19 @@ export default {
           "hiberfil.sys",
         ]
       ).join("\n"),
+    });
+    // null or 0 = no limit; the number field keeps the last value while the box is ticked
+    const lastTimeout = ref(state.value.timeout_minutes || 360);
+    const noTimeout = computed({
+      get: () => !state.value.timeout_minutes,
+      set: (v) => {
+        if (v) {
+          lastTimeout.value = state.value.timeout_minutes || lastTimeout.value;
+          state.value.timeout_minutes = null;
+        } else {
+          state.value.timeout_minutes = lastTimeout.value || 360;
+        }
+      },
     });
     const jitterMin = ref(Math.round(state.value.jitter_seconds / 60));
     const days = state.value.schedule_days;
@@ -540,10 +575,9 @@ export default {
       const o = [
         { label: "Files", value: "files" },
         { label: "Image", value: "image" },
-        { label: "Both", value: "both" },
+        { label: "Files and image", value: "both" },
+        { label: "System state (Windows)", value: "systemstate" },
       ];
-      if (state.value.os_target === "windows")
-        o.push({ label: "System state (Windows)", value: "systemstate" });
       return o;
     });
     const consistencyOptions = [
@@ -580,11 +614,7 @@ export default {
     watch(
       () => state.value.os_target,
       (v) => {
-        if (v !== "windows") {
-          if (state.value.backuptype === "systemstate")
-            state.value.backuptype = "files";
-          state.value.include_systemstate = false;
-        }
+        if (v !== "windows") state.value.include_systemstate = false;
       },
     );
     watch(
@@ -630,6 +660,9 @@ export default {
       const payload = {
         ...state.value,
         jitter_seconds: Math.max(0, Number(jitterMin.value) || 0) * 60,
+        timeout_minutes: noTimeout.value
+          ? null
+          : Math.max(10, Number(state.value.timeout_minutes) || 360),
         paths: lines(text.value.paths),
         excludes: lines(text.value.excludes),
         windows_paths: lines(text.value.windows_paths),
@@ -659,6 +692,7 @@ export default {
       osOptions,
       modeOptions,
       typeOptions,
+      noTimeout,
       consistencyOptions,
       notifyOptions,
       needsSnapshot,

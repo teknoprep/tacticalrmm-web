@@ -59,6 +59,9 @@
           <q-td :props="props">
             {{ scheduleText(props.row) }}
             <div class="text-caption bk-muted">{{ props.row.timezone }}</div>
+            <div class="text-caption bk-muted">
+              Timeout: {{ timeoutText(props.row.timeout_minutes) }}
+            </div>
           </q-td>
         </template>
         <template v-slot:body-cell-backend_name="props">
@@ -145,6 +148,7 @@ import {
   healthColor,
   providerIcon,
   scheduleText,
+  timeoutText,
   rowDblClickTarget,
 } from "@/components/backup/backupFormat";
 import BackupJobForm from "@/components/backup/BackupJobForm.vue";
@@ -236,6 +240,7 @@ export default {
     healthColor,
     providerIcon,
     scheduleText,
+    timeoutText,
     osText(o) {
       return (
         {

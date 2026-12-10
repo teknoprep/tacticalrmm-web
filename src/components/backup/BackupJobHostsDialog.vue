@@ -186,7 +186,7 @@
                   {{
                     canCustomize(props.row)
                       ? "Change this job for this host only"
-                      : "Save the host into the job first"
+                      : "Tick the host for this job first"
                   }}
                 </q-tooltip>
               </q-btn>
@@ -348,7 +348,7 @@ export default {
       return `job is ${j.os_target}-only`;
     }
     function canCustomize(h) {
-      return !!original[h.agent_id] && !!chosen[h.agent_id] && canToggle(h);
+      return (!!chosen[h.agent_id] || !!original[h.agent_id]) && canToggle(h);
     }
     function customize(h) {
       $q.dialog({
@@ -356,6 +356,7 @@ export default {
         componentProps: {
           job: { id: props.job.id, name: props.job.name },
           host: { agent_id: h.agent_id, host: h.host, os: h.os },
+          saved: !!original[h.agent_id],
         },
       });
     }
