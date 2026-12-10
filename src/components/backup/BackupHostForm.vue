@@ -23,6 +23,26 @@
             <q-item-section side>
               <q-checkbox v-model="chosen" :val="j.id" :disable="!osOk(j)" />
             </q-item-section>
+            <q-item-section side>
+              <q-btn
+                dense
+                flat
+                no-caps
+                size="sm"
+                icon="tune"
+                label="Customize"
+                :disable="!canCustomize(j)"
+                @click.prevent.stop="customize(j)"
+              >
+                <q-tooltip>
+                  {{
+                    canCustomize(j)
+                      ? "Change this job for this host only"
+                      : "Save the host into the job first"
+                  }}
+                </q-tooltip>
+              </q-btn>
+            </q-item-section>
             <q-item-section>
               <q-item-label>
                 {{ j.name }}
@@ -73,6 +93,7 @@ import { ref, onMounted } from "vue";
 import { useDialogPluginComponent, useQuasar } from "quasar";
 import { fetchBackupPolicies, saveBackupHostJobs } from "@/api/backup";
 import { scheduleText } from "@/components/backup/backupFormat";
+import BackupHostJobOverride from "@/components/backup/BackupHostJobOverride.vue";
 
 export default {
   name: "BackupHostForm",
@@ -93,6 +114,28 @@ export default {
     }
     function osOk(j) {
       return j.os_target === "any" || j.os_target === props.host.os;
+    }
+
+    function canCustomize(j) {
+      // only for a saved assignment of a job this host really runs
+      return (
+        osOk(j) &&
+        props.host.jobs.some((x) => x.id === j.id) &&
+        chosen.value.includes(j.id)
+      );
+    }
+    function customize(j) {
+      $q.dialog({
+        component: BackupHostJobOverride,
+        componentProps: {
+          job: { id: j.id, name: j.name },
+          host: {
+            agent_id: props.host.agent_id,
+            host: props.host.host,
+            os: props.host.os,
+          },
+        },
+      });
     }
 
     onMounted(async () => {
@@ -131,6 +174,8 @@ export default {
       saving,
       save,
       osOk,
+      canCustomize,
+      customize,
       scheduleText,
     };
   },

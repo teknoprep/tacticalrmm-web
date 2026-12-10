@@ -170,6 +170,28 @@
               </div>
             </q-td>
           </template>
+          <template v-slot:body-cell-custom="props">
+            <q-td :props="props" auto-width>
+              <q-btn
+                dense
+                flat
+                no-caps
+                size="sm"
+                icon="tune"
+                label="Customize"
+                :disable="saving || !canCustomize(props.row)"
+                @click="customize(props.row)"
+              >
+                <q-tooltip>
+                  {{
+                    canCustomize(props.row)
+                      ? "Change this job for this host only"
+                      : "Save the host into the job first"
+                  }}
+                </q-tooltip>
+              </q-btn>
+            </q-td>
+          </template>
           <template v-slot:body-cell-type="props">
             <q-td :props="props">
               <q-badge
@@ -205,6 +227,7 @@ import { ref, reactive, computed, onMounted } from "vue";
 import { useDialogPluginComponent, useQuasar } from "quasar";
 import { useStore } from "vuex";
 import { fetchBackupHosts, saveBackupHostJobs } from "@/api/backup";
+import BackupHostJobOverride from "@/components/backup/BackupHostJobOverride.vue";
 
 export default {
   name: "BackupJobHostsDialog",
@@ -302,6 +325,12 @@ export default {
         align: "left",
         sortable: true,
       },
+      {
+        name: "custom",
+        label: "Host settings",
+        field: "agent_id",
+        align: "left",
+      },
     ];
 
     function canToggle(h) {
@@ -317,6 +346,18 @@ export default {
       if (j.client && j.client !== h.client) return "other client than the job";
       if (j.site && j.site !== h.site) return "other site than the job";
       return `job is ${j.os_target}-only`;
+    }
+    function canCustomize(h) {
+      return !!original[h.agent_id] && !!chosen[h.agent_id] && canToggle(h);
+    }
+    function customize(h) {
+      $q.dialog({
+        component: BackupHostJobOverride,
+        componentProps: {
+          job: { id: props.job.id, name: props.job.name },
+          host: { agent_id: h.agent_id, host: h.host, os: h.os },
+        },
+      });
     }
     function isChanged(h) {
       return !!chosen[h.agent_id] !== !!original[h.agent_id];
@@ -474,6 +515,8 @@ export default {
       assignedCount,
       changedIds,
       canToggle,
+      canCustomize,
+      customize,
       whyLocked,
       isChanged,
       setShown,

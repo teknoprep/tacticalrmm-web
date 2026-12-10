@@ -102,6 +102,64 @@
 
           <div class="bk-heading">What to back up</div>
           <div class="row q-col-gutter-x-sm">
+            <q-select
+              class="col-6"
+              outlined
+              stack-label
+              dense
+              v-model="state.backuptype"
+              :options="typeOptions"
+              emit-value
+              map-options
+              label="Backup type"
+            />
+            <q-select
+              class="col-6"
+              outlined
+              stack-label
+              dense
+              v-model="state.consistency"
+              :options="consistencyOptions"
+              emit-value
+              map-options
+              label="Consistency"
+              :hint="
+                needsSnapshot
+                  ? 'Image backups need Crash or App consistency'
+                  : ''
+              "
+            />
+          </div>
+          <q-checkbox
+            v-if="
+              state.os_target === 'windows' &&
+              (state.backuptype === 'files' || state.backuptype === 'both')
+            "
+            dense
+            class="self-start"
+            v-model="state.include_systemstate"
+            label="Include system state"
+          />
+          <div v-if="state.backuptype === 'systemstate'" class="bk-note">
+            System state: a Windows Server Backup system-state copy is staged on
+            another local drive and uploaded. No file pass runs.
+          </div>
+          <q-checkbox
+            v-if="state.backuptype !== 'systemstate'"
+            dense
+            class="self-start"
+            v-model="state.all_drives"
+            label="All drives (choose per host)"
+          />
+          <div v-if="state.all_drives" class="bk-note">
+            Pick the drives per host in Hosts. Without a pick, every local drive
+            is backed up (never devices, /proc, /sys, /run, /tmp, network or
+            removable drives).
+          </div>
+          <div
+            v-if="state.backuptype !== 'systemstate'"
+            class="row q-col-gutter-x-sm"
+          >
             <div
               class="bk-stack"
               :class="state.os_target === 'linux' ? 'col-12' : 'col-6'"
@@ -115,6 +173,8 @@
                 type="textarea"
                 input-style="min-height: 4.5em"
                 v-model="text.paths"
+                :disable="state.all_drives"
+                :hint="state.all_drives ? allDrivesHint : ''"
                 label="Linux paths (one per line)"
                 placeholder="/etc&#10;/home&#10;/srv&#10;/var/lib/docker/volumes"
               />
@@ -143,6 +203,8 @@
                 type="textarea"
                 input-style="min-height: 4.5em"
                 v-model="text.windows_paths"
+                :disable="state.all_drives"
+                :hint="state.all_drives ? allDrivesHint : ''"
                 label="Windows paths (one per line)"
                 placeholder="C:\Users&#10;D:\Shares"
               />
@@ -280,6 +342,42 @@
             of containers, images and compose config. Needs Docker on the host;
             ignored on hosts without Docker.
           </div>
+          <div class="bk-heading">Email results</div>
+          <div class="row q-col-gutter-x-sm items-start">
+            <q-select
+              class="col-5"
+              outlined
+              stack-label
+              dense
+              v-model="state.notify_mode"
+              :options="notifyOptions"
+              emit-value
+              map-options
+              label="Email results"
+            />
+            <q-select
+              class="col-7"
+              outlined
+              stack-label
+              dense
+              multiple
+              use-input
+              use-chips
+              hide-dropdown-icon
+              new-value-mode="add-unique"
+              input-debounce="0"
+              v-model="state.notify_recipients"
+              label="Recipients (type an address, press Enter)"
+              :disable="state.notify_mode === 'none'"
+              :rules="[recipientsOk]"
+              hide-bottom-space
+            />
+          </div>
+          <div class="bk-note">
+            Sent after each run of this job, plain text, one email per job per
+            check. With no recipients nothing is sent. Company-wide email alerts
+            (Email Reports) may also fire for the same runs.
+          </div>
           <q-toggle
             dense
             class="self-start"
@@ -304,7 +402,7 @@
 </template>
 
 <script>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import { useDialogPluginComponent, useQuasar } from "quasar";
 import { saveBackupPolicy, fetchBackupStorage } from "@/api/backup";
 import { fetchClients } from "@/api/clients";
@@ -366,6 +464,12 @@ export default {
       keep_monthly: j.keep_monthly ?? 12,
       enabled: j.enabled === undefined ? true : j.enabled,
       include_docker_config: !!j.include_docker_config,
+      backuptype: j.backuptype || "files",
+      include_systemstate: !!j.include_systemstate,
+      all_drives: !!j.all_drives,
+      consistency: j.consistency || "none",
+      notify_mode: j.notify_mode || "none",
+      notify_recipients: [...(j.notify_recipients || [])],
     });
     const text = ref({
       paths: (
@@ -432,6 +536,36 @@ export default {
       { label: "Linux only", value: "linux" },
       { label: "Windows only", value: "windows" },
     ];
+    const typeOptions = computed(() => {
+      const o = [
+        { label: "Files", value: "files" },
+        { label: "Image", value: "image" },
+        { label: "Both", value: "both" },
+      ];
+      if (state.value.os_target === "windows")
+        o.push({ label: "System state (Windows)", value: "systemstate" });
+      return o;
+    });
+    const consistencyOptions = [
+      { label: "None (plain backup)", value: "none" },
+      { label: "Crash-consistent snapshot", value: "crash" },
+      { label: "App-consistent (database hooks)", value: "app" },
+    ];
+    const notifyOptions = [
+      { label: "No email", value: "none" },
+      { label: "Failures only", value: "fail" },
+      { label: "Failures and successes", value: "always" },
+    ];
+    const needsSnapshot = computed(
+      () =>
+        ["image", "both"].includes(state.value.backuptype) &&
+        state.value.consistency === "none",
+    );
+    const allDrivesHint = "Pick the drives per host in Hosts";
+    const recipientsOk = () =>
+      state.value.notify_mode === "none" ||
+      state.value.notify_recipients.length > 0 ||
+      "Add at least one recipient";
     const modeOptions = [
       { label: "All servers in scope", value: "servers" },
       { label: "Only hosts picked on the Hosts tab", value: "selected" },
@@ -442,6 +576,25 @@ export default {
       clients.value = c || [];
       backends.value = b || [];
     });
+
+    watch(
+      () => state.value.os_target,
+      (v) => {
+        if (v !== "windows") {
+          if (state.value.backuptype === "systemstate")
+            state.value.backuptype = "files";
+          state.value.include_systemstate = false;
+        }
+      },
+    );
+    watch(
+      () => state.value.backuptype,
+      (v) => {
+        if (v === "systemstate") state.value.all_drives = false;
+        if (v !== "files" && v !== "both")
+          state.value.include_systemstate = false;
+      },
+    );
 
     function onClient() {
       state.value.site = null;
@@ -505,6 +658,12 @@ export default {
       backendOptions,
       osOptions,
       modeOptions,
+      typeOptions,
+      consistencyOptions,
+      notifyOptions,
+      needsSnapshot,
+      allDrivesHint,
+      recipientsOk,
       tzFiltered,
       saving,
       DAYS,

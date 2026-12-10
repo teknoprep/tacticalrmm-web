@@ -85,6 +85,29 @@ export async function saveBackupHostJobs(agentId, jobIds) {
   return data;
 }
 
+// per-host overrides of a job (null field = inherit the job's value)
+export async function fetchBackupHostOverride(policyId, agentId) {
+  const { data } = await axios.get(
+    `${baseUrl}/policies/${policyId}/hosts/${agentId}/override/`,
+  );
+  return data;
+}
+
+export async function saveBackupHostOverride(policyId, agentId, payload) {
+  const { data } = await axios.put(
+    `${baseUrl}/policies/${policyId}/hosts/${agentId}/override/`,
+    payload,
+  );
+  return data;
+}
+
+export async function deleteBackupHostOverride(policyId, agentId) {
+  const { data } = await axios.delete(
+    `${baseUrl}/policies/${policyId}/hosts/${agentId}/override/`,
+  );
+  return data;
+}
+
 // reporting
 export async function fetchBackupReport(params = {}) {
   const { data } = await axios.get(`${baseUrl}/report/`, { params });
