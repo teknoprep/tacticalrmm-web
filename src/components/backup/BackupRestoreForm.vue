@@ -307,10 +307,53 @@
             Uses the newest system state snapshot of {{ host }} on this location
             (the one you opened is not a system state snapshot).
           </template>
-          Windows only. The snapshot's backup folder is restored into a local
-          staging folder on the target, then wbadmin recovers the system state
-          from it.
+          Windows only. The snapshot is a set of files (registry hives, boot
+          files, SYSVOL, AD DS …) with a manifest.json.
         </div>
+        <q-banner
+          v-if="ssTarget && ssTarget.wbadmin_available === true"
+          dense
+          rounded
+          class="bg-green-1 text-green-10"
+          data-test="systemstate-wbadmin-yes"
+        >
+          <b>{{ ssTarget.host }} has wbadmin.exe: supported restore.</b> The
+          snapshot's backup folder is restored into a local staging folder on
+          the target, then wbadmin recovers the system state from it (a snapshot
+          made as files, without a wbadmin backup inside, still ends as the
+          manual restore below).
+        </q-banner>
+        <q-banner
+          v-else-if="ssTarget && ssTarget.wbadmin_available === false"
+          dense
+          rounded
+          class="bg-orange-1 text-orange-10"
+          data-test="systemstate-wbadmin-no"
+        >
+          <b>{{ ssTarget.host }} has no wbadmin.exe: manual restore.</b>
+          Nothing is installed and nothing is applied to the running server. The
+          files are restored to a folder on the target and the run ends with a
+          warning that lists what you must put back yourself: registry hives
+          under %SystemRoot%\System32\config from WinRE or offline, SYSVOL,
+          BCD/boot files, the COM+ database and the WMI repository. For a domain
+          controller, Active Directory must be restored from the NTDS copy with
+          Microsoft's procedure or a supported tool; the agent cannot do that
+          safely online.
+        </q-banner>
+        <q-banner
+          v-else-if="ssTarget"
+          dense
+          rounded
+          class="bg-grey-3"
+          data-test="systemstate-wbadmin-unknown"
+        >
+          Not known yet whether {{ ssTarget.host }} has wbadmin.exe (it is
+          reported by the host's next backup run). If it has, the supported
+          wbadmin recovery runs; if not, the files are restored to a folder and
+          the run ends with a warning listing the manual steps (registry hives
+          from WinRE, SYSVOL, BCD/boot, COM+, WMI; AD from the NTDS copy with
+          Microsoft's procedure).
+        </q-banner>
         <q-select
           v-model="ssTarget"
           dense

@@ -172,9 +172,12 @@
             <BackupInfo :text="INFO.systemState" />
           </div>
           <div class="bk-muted" data-test="systemstate-help">
-            Captures registry, boot files, SYSVOL and AD DS state as a separate
-            small snapshot. Included automatically inside an image; tick it when
-            you need to restore AD or the registry into a rebuilt server without
+            Captures registry hives, boot files and BCD, COM+, WMI, scheduled
+            tasks, SYSVOL and AD DS (on a domain controller) as a separate small
+            snapshot. It is file-based, read from a shadow copy: no extra
+            software (no Windows Server Backup) has to be installed. A manifest
+            lists what was captured and what is missing. Tick it when you need
+            to restore AD or the registry into a rebuilt server without
             replaying the whole disk.
           </div>
           <div
@@ -263,7 +266,11 @@
                 input-style="min-height: 4.5em"
                 v-model="text.windows_paths"
                 :disable="state.all_drives"
-                :hint="state.all_drives ? allDrivesHint : ''"
+                :hint="
+                  state.all_drives
+                    ? allDrivesHint
+                    : 'Default set; a path that does not exist on a host is skipped (logged), never an error. All drives adds every fixed volume.'
+                "
                 label="Windows paths (one per line)"
                 placeholder="C:\Users&#10;D:\Shares"
               />
@@ -593,7 +600,15 @@ export default {
         ]
       ).join("\n"),
       excludes: (j.excludes || ["*.tmp", "/var/cache", "/var/tmp"]).join("\n"),
-      windows_paths: (j.windows_paths || ["C:\\Users"]).join("\n"),
+      windows_paths: (
+        j.windows_paths || [
+          "C:\\Users",
+          "C:\\ProgramData",
+          "C:\\inetpub",
+          "C:\\Shares",
+          "C:\\srv",
+        ]
+      ).join("\n"),
       windows_excludes: (
         j.windows_excludes || [
           "*.tmp",

@@ -108,10 +108,13 @@
           </q-checkbox>
         </div>
         <div class="bk-muted" data-test="systemstate-help">
-          Captures registry, boot files, SYSVOL and AD DS state as a separate
-          small snapshot. Included automatically inside an image; tick it when
-          you need to restore AD or the registry into a rebuilt server without
-          replaying the whole disk.
+          Captures registry hives, boot files and BCD, COM+, WMI, scheduled
+          tasks, SYSVOL and AD DS (on a domain controller) as a separate small
+          snapshot. It is file-based, read from a shadow copy: no extra software
+          (no Windows Server Backup) has to be installed. A manifest lists what
+          was captured and what is missing. Tick it when you need to restore AD
+          or the registry into a rebuilt server without replaying the whole
+          disk.
         </div>
         <div
           v-if="os !== 'windows'"

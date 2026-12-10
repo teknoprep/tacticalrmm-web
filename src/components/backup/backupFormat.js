@@ -159,7 +159,7 @@ export const INFO = {
     both: "Both of the above in one run: file-level restore for convenience, block-level image for bare-metal recovery. Largest option.",
   },
   systemState:
-    "A small separate snapshot of the OS state only: registry hives, boot files and BCD, COM+ DB, WMI repository, SYSVOL/NETLOGON, AD DS (NTDS), certificate services, cluster registry, and role components such as DHCP, DFS-R and IIS. It does <b>not</b> contain user data, shares, application data or installed programs. It is already inside an image — tick it when you want to restore AD or the registry into a rebuilt server without replaying the whole disk.",
+    "A small separate snapshot of the OS state only, <b>captured as files from a shadow copy: no Windows Server Backup or any other software has to be installed</b>. It holds the registry hives (SYSTEM, SOFTWARE, SAM, SECURITY, DEFAULT and each user's NTUSER.DAT), boot files and BCD, COM+ registration, the WMI repository, scheduled tasks, SYSVOL and AD DS (ntds.dit and its logs) on a domain controller, and, where present, certificate services, DHCP, DFS-R, IIS config and the cluster hive. A manifest.json lists what was captured, with sizes, and what is missing. It does <b>not</b> contain user data, shares, application data or installed programs. Restoring it is manual unless the target has wbadmin (see the restore form).",
   allDrives:
     "Backs up every local fixed disk instead of only the paths listed in the policy. Network shares, removable media, /proc, /sys, /dev and snap/loop mounts are always excluded.",
   consistency: {

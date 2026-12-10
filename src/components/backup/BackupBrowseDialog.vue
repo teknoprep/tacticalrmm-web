@@ -142,8 +142,8 @@
           @click="restoreSystemState"
         >
           <q-tooltip
-            >Windows only: recover registry, AD and SYSVOL state with wbadmin
-            (needs a reboot afterwards)</q-tooltip
+            >Windows only: restore registry, AD and SYSVOL state (wbadmin if
+            installed, else manual steps) (needs a reboot afterwards)</q-tooltip
           >
         </q-btn>
         <q-btn
