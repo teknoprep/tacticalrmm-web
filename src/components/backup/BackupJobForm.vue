@@ -431,6 +431,11 @@
             of containers, images and compose config. Needs Docker on the host;
             ignored on hosts without Docker.
           </div>
+          <BackupMediaPicker
+            v-model:mode="state.include_media"
+            v-model:paths="state.media_paths"
+            :host-options="mediaHostOptions"
+          />
           <div class="bk-heading">Email results</div>
           <div class="row q-col-gutter-x-sm items-start">
             <q-select
@@ -508,7 +513,11 @@
 <script>
 import { ref, computed, onMounted, watch } from "vue";
 import { useDialogPluginComponent, useQuasar } from "quasar";
-import { saveBackupPolicy, fetchBackupStorage } from "@/api/backup";
+import {
+  saveBackupPolicy,
+  fetchBackupStorage,
+  fetchBackupHosts,
+} from "@/api/backup";
 import { fetchClients } from "@/api/clients";
 import {
   DAYS,
@@ -517,6 +526,7 @@ import {
   optionsInfo,
 } from "@/components/backup/backupFormat";
 import BackupInfo from "@/components/backup/BackupInfo.vue";
+import BackupMediaPicker from "@/components/backup/BackupMediaPicker.vue";
 
 const lines = (t) =>
   (t || "")
@@ -540,7 +550,7 @@ function allTimezones() {
 
 export default {
   name: "BackupJobForm",
-  components: { BackupInfo },
+  components: { BackupInfo, BackupMediaPicker },
   props: {
     job: { type: Object, default: null },
     defaultClient: { type: Number, default: null },
@@ -576,6 +586,8 @@ export default {
       keep_monthly: j.keep_monthly ?? 12,
       enabled: j.enabled === undefined ? true : j.enabled,
       include_docker_config: !!j.include_docker_config,
+      include_media: j.include_media || "none",
+      media_paths: (j.media_paths || []).map((m) => ({ ...m })),
       // a legacy "systemstate" type is files + the checkbox (the server migrated it already)
       backuptype:
         !j.backuptype || j.backuptype === "systemstate"
@@ -715,10 +727,31 @@ export default {
       { label: "Only hosts picked on the Hosts tab", value: "selected" },
     ];
 
+    // hosts the media scan can ask "what is connected?" (the job's own scope: client, site, OS)
+    const hosts = ref([]);
+    const mediaHostOptions = computed(() =>
+      hosts.value
+        .filter(
+          (h) =>
+            (state.value.client === null || h.client === state.value.client) &&
+            (!state.value.site || h.site === state.value.site) &&
+            (state.value.os_target === "any" || h.os === state.value.os_target),
+        )
+        .map((h) => ({
+          label: `${h.host} (${h.os}, ${h.client_name}${h.agent_status === "online" ? "" : ", offline"})`,
+          value: h.agent_id,
+        })),
+    );
+
     onMounted(async () => {
       const [c, b] = await Promise.all([fetchClients(), fetchBackupStorage()]);
       clients.value = c || [];
       backends.value = b || [];
+      try {
+        hosts.value = (await fetchBackupHosts({ all: "1" })) || [];
+      } catch (e) {
+        hosts.value = [];
+      }
     });
 
     watch(
@@ -758,9 +791,24 @@ export default {
       "*Required";
 
     async function submit() {
+      if (
+        state.value.include_media === "selected" &&
+        !state.value.media_paths.length
+      ) {
+        $q.notify({
+          type: "negative",
+          message:
+            "Removable & network media: tick at least one volume, or choose all connected media.",
+        });
+        return;
+      }
       saving.value = true;
       const payload = {
         ...state.value,
+        media_paths:
+          state.value.include_media === "selected"
+            ? state.value.media_paths
+            : [],
         jitter_seconds: Math.max(0, Number(jitterMin.value) || 0) * 60,
         timeout_minutes: noTimeout.value
           ? null
@@ -798,6 +846,7 @@ export default {
       consistencyOptions,
       notifyOptions,
       needsSnapshot,
+      mediaHostOptions,
       allDrivesHint,
       recipientsOk,
       tzFiltered,

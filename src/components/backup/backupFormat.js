@@ -25,6 +25,17 @@ export function humanBytes(n) {
   return `${x.toFixed(x >= 10 ? 0 : 1)} ${units[i]}`;
 }
 
+// "Scanned 3 min ago" style age of an ISO time; `nowMs` lets a component refresh it
+export function agoText(iso, nowMs = Date.now()) {
+  const t = iso ? new Date(iso).getTime() : NaN;
+  if (Number.isNaN(t)) return "never";
+  const s = Math.max(0, Math.round((nowMs - t) / 1000));
+  if (s < 45) return "just now";
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min ago`;
+  if (s < 172800) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} d ago`;
+}
+
 export function humanAge(h) {
   if (h === null || h === undefined) return "never";
   if (h < 1) return `${Math.max(0, Math.round(h * 60))}m ago`;
@@ -180,6 +191,12 @@ export const INFO = {
     "Use whatever the job says. Ticking anything else here overrides the job for this host only.",
   dockerConfig:
     "Adds /docker, /etc/docker, detected compose files and an export of containers, images and compose config. Needs Docker on the host; ignored on hosts without Docker.",
+  media:
+    "USB and other removable drives, and network shares mounted on the host, are <b>left out of every backup unless you turn this on</b>. When it is on you either pick the volumes that are connected right now, or let every run take whatever is connected at that moment.",
+  mediaAll:
+    "Needs no selection. At the start of every run the host is asked what removable and network volumes are connected and all of them are backed up, so a drive plugged in last week is included and one that is unplugged is simply not there. A bigger or slower night than you expect is possible: use <b>Only the media I select</b> if that is a risk.",
+  mediaSelected:
+    "Scan the host, then tick the volumes to back up. A ticked volume that is not connected when the job runs is skipped with a line in the log; the run does not fail for it. Fixed disks you tick stay in the normal backup.",
   keep: "How many restore points to keep: the newest per day, week and month. Older ones are pruned.",
   jitter:
     "Each host starts at a random moment within this many minutes after the start time, so a whole site does not hit the storage at once.",

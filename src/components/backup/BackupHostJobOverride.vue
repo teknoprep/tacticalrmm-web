@@ -297,6 +297,26 @@
           <q-toggle
             class="bk-ov-inherit"
             dense
+            v-model="inh.include_media"
+            label="Inherit"
+            @update:model-value="(v) => onInherit('include_media', v)"
+          />
+          <BackupMediaPicker
+            class="bk-ov-field"
+            :class="{ 'bk-muted': inh.include_media }"
+            :disable="inh.include_media"
+            :host-id="host.agent_id"
+            :mode="mediaMode"
+            :paths="mediaPaths"
+            @update:mode="(v) => (own.include_media = v)"
+            @update:paths="(v) => (own.media_paths = v)"
+          />
+        </div>
+
+        <div class="bk-ov-row">
+          <q-toggle
+            class="bk-ov-inherit"
+            dense
             v-model="inh.notify_mode"
             label="Inherit"
             @update:model-value="(v) => onInherit('notify_mode', v)"
@@ -369,6 +389,7 @@ import {
 } from "@/api/backup";
 import { INFO, withInfo, optionsInfo } from "@/components/backup/backupFormat";
 import BackupInfo from "@/components/backup/BackupInfo.vue";
+import BackupMediaPicker from "@/components/backup/BackupMediaPicker.vue";
 
 // every field the override can set; null on the server = inherit
 const FIELDS = [
@@ -381,6 +402,7 @@ const FIELDS = [
   "consistency",
   "db_hooks",
   "include_docker_config",
+  "include_media", // media_paths travels with it (own.media_paths) and is never a field of its own
   "notify_mode",
 ];
 const lines = (t) =>
@@ -394,7 +416,7 @@ const NEVER = /^\/(dev|proc|sys|run|tmp)(\/|$)|^\/var\/tmp(\/|$)/;
 
 export default {
   name: "BackupHostJobOverride",
-  components: { BackupInfo },
+  components: { BackupInfo, BackupMediaPicker },
   props: {
     job: { type: Object, required: true }, // { id, name }
     host: { type: Object, required: true }, // { agent_id, host, os }
@@ -414,8 +436,17 @@ export default {
     const volumes = ref([]);
     const disks = ref([]);
     const inh = reactive(Object.fromEntries(FIELDS.map((f) => [f, true])));
-    const own = reactive(Object.fromEntries(FIELDS.map((f) => [f, null])));
+    const own = reactive({
+      ...Object.fromEntries(FIELDS.map((f) => [f, null])),
+      media_paths: [],
+    });
     const excludesEdit = ref(null); // text while editing; null = not touched
+    const mediaMode = computed(() => shown("include_media") || "none");
+    const mediaPaths = computed(() =>
+      inh.include_media
+        ? inherited.value.media_paths || []
+        : own.media_paths || [],
+    );
     const hooksEdit = ref(null);
 
     function shown(f) {
@@ -437,6 +468,10 @@ export default {
       if (!on) {
         // start from what the job says, so nothing changes until the operator edits it
         own[f] = clone(inherited.value[f]);
+        if (f === "include_media") {
+          own.include_media = inherited.value.include_media || "none";
+          own.media_paths = clone(inherited.value.media_paths) || [];
+        }
         if (f === "excludes") excludesEdit.value = null;
         if (f === "db_hooks") hooksEdit.value = null;
       }
@@ -521,6 +556,7 @@ export default {
         inh[f] = d[f] === null || d[f] === undefined;
         own[f] = inh[f] ? null : clone(d[f]);
       }
+      own.media_paths = inh.include_media ? [] : clone(d.media_paths) || [];
       excludesEdit.value = null;
       hooksEdit.value = null;
     }
@@ -539,6 +575,19 @@ export default {
     async function save() {
       const payload = {};
       for (const f of FIELDS) payload[f] = inh[f] ? null : clone(own[f]);
+      if (!inh.include_media && own.include_media === "selected") {
+        if (!own.media_paths.length) {
+          $q.notify({
+            type: "negative",
+            message:
+              "Removable & network media: tick at least one volume, or choose all connected media.",
+          });
+          return;
+        }
+        payload.media_paths = clone(own.media_paths);
+      } else {
+        payload.media_paths = [];
+      }
       if (!inh.excludes) payload.excludes = lines(excludesText.value);
       if (!inh.db_hooks) {
         const t = (hooksText.value || "").trim();
@@ -603,6 +652,8 @@ export default {
       onInherit,
       excludesText,
       excludesEdit,
+      mediaMode,
+      mediaPaths,
       hooksText,
       hooksEdit,
       INFO,

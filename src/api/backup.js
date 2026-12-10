@@ -117,6 +117,29 @@ export async function deleteBackupHostOverride(policyId, agentId) {
   return data;
 }
 
+// removable / network media: live discovery on a host ("Scan now") and the cached last scan
+export async function scanBackupMedia(host) {
+  const { data } = await axios.post(`${baseUrl}/media/scan/`, { host });
+  return data;
+}
+
+// polled while a scan runs: errors are not toasted, the poller retries
+export async function fetchBackupMediaScan(id) {
+  const { data } = await axios.get(`${baseUrl}/media/${id}/`, {
+    skipGlobalErrorNotify: true,
+  });
+  return data;
+}
+
+// { latest: {id, results, scanned_at} | null, scans: [...] } for one host (agent_id or numeric id)
+export async function fetchBackupMediaScans(host) {
+  const { data } = await axios.get(`${baseUrl}/media/`, {
+    params: { host },
+    skipGlobalErrorNotify: true,
+  });
+  return data;
+}
+
 // reporting
 export async function fetchBackupReport(params = {}) {
   const { data } = await axios.get(`${baseUrl}/report/`, { params });

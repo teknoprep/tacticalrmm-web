@@ -70,6 +70,15 @@
                   hosts only)</q-tooltip
                 >
               </q-badge>
+              <q-badge
+                v-if="['all', 'selected'].includes(props.row.include_media)"
+                color="indigo"
+                label="Media"
+                class="q-ml-xs"
+                data-test="media-chip"
+              >
+                <q-tooltip>{{ mediaTip(props.row) }}</q-tooltip>
+              </q-badge>
             </div>
           </q-td>
         </template>
@@ -264,6 +273,11 @@ export default {
         { files: "Files", image: "Image", both: "Files and image" }[t] ||
         (t === "systemstate" ? "System state" : t)
       );
+    },
+    mediaTip(job) {
+      return job.include_media === "all"
+        ? "Also backs up every removable and network volume connected when the job runs (auto-detected each run)"
+        : `Also backs up ${(job.media_paths || []).length} selected removable / network volume(s) when connected`;
     },
     osText(o) {
       return (
