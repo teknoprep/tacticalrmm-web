@@ -2,7 +2,12 @@
   <q-dialog ref="dialogRef" @hide="onDialogHide">
     <q-card
       class="q-dialog-plugin"
-      style="width: 95vw; max-width: 1600px; max-height: 85vh"
+      style="
+        width: calc(100vw - 48px);
+        max-width: none;
+        height: calc(100vh - 48px);
+        max-height: calc(100vh - 48px);
+      "
     >
       <q-bar>
         Restore log — #{{ restoreId }}

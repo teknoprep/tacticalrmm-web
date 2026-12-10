@@ -1,9 +1,5 @@
 <template>
-  <q-dialog
-    ref="dialogRef"
-    :maximized="$q.screen.lt.lg"
-    @hide="onDialogHide"
-  >
+  <q-dialog ref="dialogRef" :maximized="$q.screen.lt.lg" @hide="onDialogHide">
     <q-card class="bk-logcard column no-wrap">
       <q-bar style="flex: 0 0 auto">
         Backup log — {{ title }} (run {{ runId }})
@@ -29,9 +25,7 @@
       <q-card-section v-if="summary" class="q-pb-none bk-logsec">
         <BackupRunSummary :summary="summary" />
       </q-card-section>
-      <q-card-section
-        class="column no-wrap bk-logsec bk-logsec--fill"
-      >
+      <q-card-section class="column no-wrap bk-logsec bk-logsec--fill">
         <q-inner-loading :showing="loading" />
         <BackupLogView
           :fetcher="fetcher"
@@ -121,10 +115,11 @@ export default {
 // (max-width 560px) and `.q-dialog-plugin` would otherwise win and leave a narrow box.
 .bk-logcard
   box-sizing: border-box
-  width: 96vw !important
-  max-width: 1800px !important
-  height: 90vh !important
-  max-height: 90vh !important
+  // fill the viewport: no max-width cap, only the dialog's own 24px padding is left
+  width: calc(100vw - 48px) !important
+  max-width: none !important
+  height: calc(100vh - 48px) !important
+  max-height: calc(100vh - 48px) !important
   overflow: hidden
   border: 1px solid rgba(128, 128, 128, 0.35)
   .bk-logsec
