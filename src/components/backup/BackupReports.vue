@@ -44,104 +44,110 @@
         :label="problems.length"
       />
     </div>
-    <q-table
-      dense
-      flat
-      :rows="problems"
-      :columns="problemCols"
-      row-key="key"
-      class="bk-rows"
-      @row-dblclick="(e, row) => rowDblClickTarget(e) && editHost(row)"
-      :loading="loading"
-      :pagination="{ rowsPerPage: 15 }"
-      no-data-label="Nothing needs attention — every host in a job has a current, verified backup"
-    >
-      <template v-slot:body-cell-health="props">
-        <q-td :props="props">
-          <q-badge
-            :color="healthColor(props.row.health)"
-            :label="props.row.health"
-          />
-        </q-td>
-      </template>
-      <template v-slot:body-cell-last_good="props">
-        <q-td :props="props">{{ when(props.row.last_good) }}</q-td>
-      </template>
-    </q-table>
+    <div style="overflow-x: auto">
+      <q-table
+        dense
+        flat
+        :rows="problems"
+        :columns="problemCols"
+        row-key="key"
+        class="bk-rows"
+        @row-dblclick="(e, row) => rowDblClickTarget(e) && editHost(row)"
+        :loading="loading"
+        :pagination="{ rowsPerPage: 15 }"
+        no-data-label="Nothing needs attention — every host in a job has a current, verified backup"
+      >
+        <template v-slot:body-cell-health="props">
+          <q-td :props="props">
+            <q-badge
+              :color="healthColor(props.row.health)"
+              :label="props.row.health"
+            />
+          </q-td>
+        </template>
+        <template v-slot:body-cell-last_good="props">
+          <q-td :props="props">{{ when(props.row.last_good) }}</q-td>
+        </template>
+      </q-table>
+    </div>
 
     <div class="text-subtitle2 q-mt-md">By client</div>
-    <q-table
-      dense
-      flat
-      :rows="clients"
-      :columns="clientCols"
-      row-key="client"
-      :loading="loading"
-      :pagination="{ rowsPerPage: 25, sortBy: 'client_name' }"
-      no-data-label="No client has hosts in a backup job yet"
-    >
-      <template v-slot:body-cell-ok="props">
-        <q-td :props="props">
-          <span
-            :class="
-              props.row.ok + props.row.warn === props.row.hosts
-                ? 'text-positive'
-                : ''
-            "
-          >
-            {{ props.row.ok + props.row.warn }} / {{ props.row.hosts }}
-          </span>
-        </q-td>
-      </template>
-      <template v-slot:body-cell-problems="props">
-        <q-td :props="props">
-          <q-badge
-            v-if="props.row.failing"
-            color="negative"
-            :label="`${props.row.failing} failing`"
-            class="q-mr-xs"
-          />
-          <q-badge
-            v-if="props.row.stale"
-            color="deep-orange-9"
-            :label="`${props.row.stale} stale`"
-            class="q-mr-xs"
-          />
-          <q-badge
-            v-if="props.row.never"
-            color="grey-7"
-            :label="`${props.row.never} never`"
-            class="q-mr-xs"
-          />
-          <q-badge
-            v-if="props.row.servers_unprotected"
-            color="grey-7"
-            :label="`${props.row.servers_unprotected} servers in no job`"
-          />
-        </q-td>
-      </template>
-      <template v-slot:body-cell-success_rate="props">
-        <q-td :props="props">{{
-          props.row.success_rate === null ? "—" : `${props.row.success_rate}%`
-        }}</q-td>
-      </template>
-      <template v-slot:body-cell-protected_bytes="props">
-        <q-td :props="props">{{ humanBytes(props.row.protected_bytes) }}</q-td>
-      </template>
-      <template v-slot:body-cell-last_failure="props">
-        <q-td :props="props" class="ellipsis" style="max-width: 360px">
-          <template v-if="props.row.last_failure">
-            {{ props.row.last_failure.host }}:
-            {{ props.row.last_failure.message }}
-            <q-tooltip max-width="500px">
-              {{ when(props.row.last_failure.at) }} —
-              {{ props.row.last_failure.job }}<br />
+    <div style="overflow-x: auto">
+      <q-table
+        dense
+        flat
+        :rows="clients"
+        :columns="clientCols"
+        row-key="client"
+        :loading="loading"
+        :pagination="{ rowsPerPage: 25, sortBy: 'client_name' }"
+        no-data-label="No client has hosts in a backup job yet"
+      >
+        <template v-slot:body-cell-ok="props">
+          <q-td :props="props">
+            <span
+              :class="
+                props.row.ok + props.row.warn === props.row.hosts
+                  ? 'text-positive'
+                  : ''
+              "
+            >
+              {{ props.row.ok + props.row.warn }} / {{ props.row.hosts }}
+            </span>
+          </q-td>
+        </template>
+        <template v-slot:body-cell-problems="props">
+          <q-td :props="props">
+            <q-badge
+              v-if="props.row.failing"
+              color="negative"
+              :label="`${props.row.failing} failing`"
+              class="q-mr-xs"
+            />
+            <q-badge
+              v-if="props.row.stale"
+              color="deep-orange-9"
+              :label="`${props.row.stale} stale`"
+              class="q-mr-xs"
+            />
+            <q-badge
+              v-if="props.row.never"
+              color="grey-7"
+              :label="`${props.row.never} never`"
+              class="q-mr-xs"
+            />
+            <q-badge
+              v-if="props.row.servers_unprotected"
+              color="grey-7"
+              :label="`${props.row.servers_unprotected} servers in no job`"
+            />
+          </q-td>
+        </template>
+        <template v-slot:body-cell-success_rate="props">
+          <q-td :props="props">{{
+            props.row.success_rate === null ? "—" : `${props.row.success_rate}%`
+          }}</q-td>
+        </template>
+        <template v-slot:body-cell-protected_bytes="props">
+          <q-td :props="props">{{
+            humanBytes(props.row.protected_bytes)
+          }}</q-td>
+        </template>
+        <template v-slot:body-cell-last_failure="props">
+          <q-td :props="props" class="ellipsis" style="max-width: 360px">
+            <template v-if="props.row.last_failure">
+              {{ props.row.last_failure.host }}:
               {{ props.row.last_failure.message }}
-            </q-tooltip>
-          </template>
-        </q-td>
-      </template>
-    </q-table>
+              <q-tooltip max-width="500px">
+                {{ when(props.row.last_failure.at) }} —
+                {{ props.row.last_failure.job }}<br />
+                {{ props.row.last_failure.message }}
+              </q-tooltip>
+            </template>
+          </q-td>
+        </template>
+      </q-table>
+    </div>
 
     <div class="row items-center q-mt-md">
       <div class="text-subtitle2">Email reports &amp; alerts</div>
@@ -160,91 +166,93 @@
         >Failure alerts go out within a minute; reports on their schedule.</span
       >
     </div>
-    <q-table
-      dense
-      flat
-      :rows="rules"
-      :columns="ruleCols"
-      row-key="id"
-      class="bk-rows"
-      :loading="loadingRules"
-      @row-dblclick="(e, row) => rowDblClickTarget(e) && editRule(row)"
-      hide-pagination
-      :pagination="{ rowsPerPage: 0 }"
-      no-data-label="Nobody is emailed about backups yet — add a report"
-    >
-      <template v-slot:body-cell-name="props">
-        <q-td :props="props">
-          <span class="text-weight-medium">{{ props.row.name }}</span>
-          <q-badge
-            v-if="!props.row.enabled"
-            color="grey-7"
-            label="disabled"
-            class="q-ml-xs"
-          />
-        </q-td>
-      </template>
-      <template v-slot:body-cell-recipients="props">
-        <q-td :props="props">{{ props.row.recipients.join(", ") }}</q-td>
-      </template>
-      <template v-slot:body-cell-what="props">
-        <q-td :props="props">
-          <q-badge
-            v-if="props.row.failures"
-            color="negative"
-            outline
-            label="failures"
-            class="q-mr-xs"
-          />
-          <q-badge
-            v-if="props.row.digest"
-            color="primary"
-            outline
-            :label="digestText(props.row)"
-          />
-        </q-td>
-      </template>
-      <template v-slot:body-cell-last="props">
-        <q-td :props="props" class="ellipsis" style="max-width: 300px">
-          <span v-if="props.row.last_sent">{{
-            when(props.row.last_sent)
-          }}</span>
-          <span class="text-caption bk-muted q-ml-xs">{{
-            props.row.last_result
-          }}</span>
-          <q-tooltip v-if="props.row.last_result">{{
-            props.row.last_result
-          }}</q-tooltip>
-        </q-td>
-      </template>
-      <template v-slot:body-cell-actions="props">
-        <q-td :props="props" auto-width class="bk-actions">
-          <q-btn
-            dense
-            flat
-            size="sm"
-            icon="send"
-            :loading="sending === props.row.id"
-            @click="send(props.row)"
-          >
-            <q-tooltip>Send the report now</q-tooltip>
-          </q-btn>
-          <q-btn dense flat size="sm" icon="edit" @click="editRule(props.row)"
-            ><q-tooltip>Edit</q-tooltip></q-btn
-          >
-          <q-btn
-            dense
-            flat
-            size="sm"
-            icon="delete"
-            color="negative"
-            @click="removeRule(props.row)"
-          >
-            <q-tooltip>Delete</q-tooltip>
-          </q-btn>
-        </q-td>
-      </template>
-    </q-table>
+    <div style="overflow-x: auto">
+      <q-table
+        dense
+        flat
+        :rows="rules"
+        :columns="ruleCols"
+        row-key="id"
+        class="bk-rows"
+        :loading="loadingRules"
+        @row-dblclick="(e, row) => rowDblClickTarget(e) && editRule(row)"
+        hide-pagination
+        :pagination="{ rowsPerPage: 0 }"
+        no-data-label="Nobody is emailed about backups yet — add a report"
+      >
+        <template v-slot:body-cell-name="props">
+          <q-td :props="props">
+            <span class="text-weight-medium">{{ props.row.name }}</span>
+            <q-badge
+              v-if="!props.row.enabled"
+              color="grey-7"
+              label="disabled"
+              class="q-ml-xs"
+            />
+          </q-td>
+        </template>
+        <template v-slot:body-cell-recipients="props">
+          <q-td :props="props">{{ props.row.recipients.join(", ") }}</q-td>
+        </template>
+        <template v-slot:body-cell-what="props">
+          <q-td :props="props">
+            <q-badge
+              v-if="props.row.failures"
+              color="negative"
+              outline
+              label="failures"
+              class="q-mr-xs"
+            />
+            <q-badge
+              v-if="props.row.digest"
+              color="primary"
+              outline
+              :label="digestText(props.row)"
+            />
+          </q-td>
+        </template>
+        <template v-slot:body-cell-last="props">
+          <q-td :props="props" class="ellipsis" style="max-width: 300px">
+            <span v-if="props.row.last_sent">{{
+              when(props.row.last_sent)
+            }}</span>
+            <span class="text-caption bk-muted q-ml-xs">{{
+              props.row.last_result
+            }}</span>
+            <q-tooltip v-if="props.row.last_result">{{
+              props.row.last_result
+            }}</q-tooltip>
+          </q-td>
+        </template>
+        <template v-slot:body-cell-actions="props">
+          <q-td :props="props" class="bk-actions">
+            <q-btn
+              dense
+              flat
+              size="sm"
+              icon="send"
+              :loading="sending === props.row.id"
+              @click="send(props.row)"
+            >
+              <q-tooltip>Send the report now</q-tooltip>
+            </q-btn>
+            <q-btn dense flat size="sm" icon="edit" @click="editRule(props.row)"
+              ><q-tooltip>Edit</q-tooltip></q-btn
+            >
+            <q-btn
+              dense
+              flat
+              size="sm"
+              icon="delete"
+              color="negative"
+              @click="removeRule(props.row)"
+            >
+              <q-tooltip>Delete</q-tooltip>
+            </q-btn>
+          </q-td>
+        </template>
+      </q-table>
+    </div>
   </div>
 </template>
 
@@ -386,7 +394,14 @@ export default {
         },
         { name: "what", label: "Sends", field: "digest", align: "left" },
         { name: "last", label: "Last sent", field: "last_sent", align: "left" },
-        { name: "actions", label: "", field: "id", align: "right" },
+        {
+          name: "actions",
+          label: "",
+          field: "id",
+          align: "right",
+          style: "width: 120px; min-width: 120px",
+          headerStyle: "width: 120px; min-width: 120px",
+        },
       ],
     };
   },

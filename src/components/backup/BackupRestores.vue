@@ -9,80 +9,87 @@
         >Restores requested from Backup Locations → Browse backups.</span
       >
     </div>
-    <q-table
-      dense
-      flat
-      class="bk-rows"
-      :rows="filteredRows"
-      :columns="columns"
-      row-key="id"
-      :loading="loading"
-      :pagination="{ rowsPerPage: 50, sortBy: 'id', descending: true }"
-      no-data-label="No restore jobs yet"
-    >
-      <template v-slot:body-cell-status="props">
-        <q-td :props="props">
-          <q-chip
-            dense
-            square
-            :color="color(props.row.status)"
-            text-color="white"
-            >{{ props.row.status }}</q-chip
+    <div style="overflow-x: auto">
+      <q-table
+        dense
+        flat
+        class="bk-rows"
+        :rows="filteredRows"
+        :columns="columns"
+        row-key="id"
+        :loading="loading"
+        :pagination="{ rowsPerPage: 50, sortBy: 'id', descending: true }"
+        no-data-label="No restore jobs yet"
+      >
+        <template v-slot:body-cell-status="props">
+          <q-td :props="props">
+            <q-chip
+              dense
+              square
+              :color="color(props.row.status)"
+              text-color="white"
+              >{{ props.row.status }}</q-chip
+            >
+            <q-tooltip v-if="props.row.message">{{
+              props.row.message
+            }}</q-tooltip>
+          </q-td>
+        </template>
+        <template v-slot:body-cell-snapshot="props">
+          <q-td :props="props"
+            ><code>{{ (props.row.snapshot_id || "").slice(0, 8) }}</code>
+            <span class="text-caption bk-muted">{{
+              props.row.snapshot_time
+            }}</span></q-td
           >
-          <q-tooltip v-if="props.row.message">{{
-            props.row.message
-          }}</q-tooltip>
-        </q-td>
-      </template>
-      <template v-slot:body-cell-snapshot="props">
-        <q-td :props="props"
-          ><code>{{ (props.row.snapshot_id || "").slice(0, 8) }}</code>
-          <span class="text-caption bk-muted">{{
-            props.row.snapshot_time
-          }}</span></q-td
-        >
-      </template>
-      <template v-slot:body-cell-paths="props">
-        <q-td :props="props">
-          <code>{{ (props.row.paths || [])[0] || "(all)" }}</code>
-          <span v-if="(props.row.paths || []).length > 1" class="bk-muted">
-            +{{ props.row.paths.length - 1 }}</span
-          >
-        </q-td>
-      </template>
-      <template v-slot:body-cell-overwrite="props">
-        <q-td :props="props">
-          <q-chip
-            v-if="props.row.overwrite"
-            dense
-            square
-            color="negative"
-            text-color="white"
-            label="Overwrite"
-          />
-        </q-td>
-      </template>
-      <template v-slot:body-cell-bytes_restored="props">
-        <q-td :props="props">{{ humanBytes(props.row.bytes_restored) }}</q-td>
-      </template>
-      <template v-slot:body-cell-actions="props">
-        <q-td :props="props" auto-width class="bk-actions">
-          <q-btn dense flat size="sm" icon="article" @click="showLog(props.row)"
-            ><q-tooltip>Log</q-tooltip></q-btn
-          >
-          <q-btn
-            v-if="active(props.row.status)"
-            dense
-            flat
-            size="sm"
-            icon="stop"
-            color="negative"
-            @click="cancel(props.row)"
-            ><q-tooltip>Cancel</q-tooltip></q-btn
-          >
-        </q-td>
-      </template>
-    </q-table>
+        </template>
+        <template v-slot:body-cell-paths="props">
+          <q-td :props="props">
+            <code>{{ (props.row.paths || [])[0] || "(all)" }}</code>
+            <span v-if="(props.row.paths || []).length > 1" class="bk-muted">
+              +{{ props.row.paths.length - 1 }}</span
+            >
+          </q-td>
+        </template>
+        <template v-slot:body-cell-overwrite="props">
+          <q-td :props="props">
+            <q-chip
+              v-if="props.row.overwrite"
+              dense
+              square
+              color="negative"
+              text-color="white"
+              label="Overwrite"
+            />
+          </q-td>
+        </template>
+        <template v-slot:body-cell-bytes_restored="props">
+          <q-td :props="props">{{ humanBytes(props.row.bytes_restored) }}</q-td>
+        </template>
+        <template v-slot:body-cell-actions="props">
+          <q-td :props="props" class="bk-actions">
+            <q-btn
+              dense
+              flat
+              size="sm"
+              icon="article"
+              @click="showLog(props.row)"
+              ><q-tooltip>Log</q-tooltip></q-btn
+            >
+            <q-btn
+              v-if="active(props.row.status)"
+              dense
+              flat
+              size="sm"
+              icon="stop"
+              color="negative"
+              @click="cancel(props.row)"
+              ><q-tooltip>Cancel</q-tooltip></q-btn
+            >
+          </q-td>
+        </template>
+      </q-table>
+    </div>
   </div>
 </template>
 
@@ -133,7 +140,14 @@ export default {
         col("finished_at", "Finished", { sortable: true }),
         col("files_restored", "Files"),
         col("bytes_restored", "Bytes"),
-        { name: "actions", label: "", field: "id", align: "right" },
+        {
+          name: "actions",
+          label: "",
+          field: "id",
+          align: "right",
+          style: "width: 96px; min-width: 96px",
+          headerStyle: "width: 96px; min-width: 96px",
+        },
       ],
     };
   },

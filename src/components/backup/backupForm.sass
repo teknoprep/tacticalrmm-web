@@ -44,12 +44,6 @@
 .bk-rows tbody tr
   cursor: pointer
 
-// Row action buttons stay in view at the right edge, even when the table is wider than the page
+// Row action cells: fixed-width column set in each table's columns; never wrap the buttons
 .bk-rows td.bk-actions
-  position: sticky
-  right: 0
-  z-index: 1
   white-space: nowrap
-  padding-left: 4px
-  padding-right: 8px
-  background: inherit

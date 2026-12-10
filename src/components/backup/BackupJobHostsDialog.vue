@@ -230,12 +230,15 @@ export default {
     // connected client/site = the web UI tree selection ("Client|id" / "Site|id")
     const tree = String(store.state.selectedTree || "");
     const treeId = tree.includes("|") ? tree.split("|")[1] : null;
+    // a job that has a client is always restricted to that client's agents
+    const jobClient = props.job.client ? String(props.job.client) : null;
     const clientScope = ref(
-      props.initialClient ||
-        (tree.includes("Client") && treeId ? treeId : null),
+      jobClient ||
+        props.initialClient ||
+        (tree.startsWith("Client|") && treeId ? treeId : null),
     );
     const siteScope = ref(
-      props.initialSite || (tree.includes("Site") && treeId ? treeId : null),
+      props.initialSite || (tree.startsWith("Site|") && treeId ? treeId : null),
     );
     const search = ref(props.initialSearch || "");
     const typeFilter = ref("all");
@@ -341,7 +344,7 @@ export default {
       return a;
     });
     function clearAll() {
-      clientScope.value = null;
+      clientScope.value = jobClient;
       siteScope.value = null;
       search.value = "";
       typeFilter.value = "all";
@@ -353,6 +356,7 @@ export default {
     const filteredHosts = computed(() => {
       const q = (search.value || "").trim().toLowerCase();
       return hosts.value.filter((h) => {
+        if (jobClient && String(h.client) !== jobClient) return false;
         if (siteScope.value) {
           if (String(h.site) !== String(siteScope.value)) return false;
         } else if (

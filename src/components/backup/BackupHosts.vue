@@ -33,143 +33,148 @@
         @click="runSelected"
       />
     </div>
-    <q-table
-      dense
-      flat
-      class="bk-rows"
-      :rows="filteredRows"
-      :columns="columns"
-      row-key="agent_id"
-      @row-dblclick="(e, row) => rowDblClickTarget(e) && edit(row)"
-      selection="multiple"
-      v-model:selected="selected"
-      :loading="loading"
-      :pagination="{ rowsPerPage: 50, sortBy: 'client_name' }"
-      no-data-label="No hosts in this scope"
-    >
-      <template v-slot:body-cell-host="props">
-        <q-td :props="props">
-          <q-icon
-            :name="
-              props.row.os === 'windows' ? 'mdi-microsoft-windows' : 'mdi-linux'
-            "
-            size="xs"
-            class="q-mr-xs"
-          />
-          <span class="text-weight-medium">{{ props.row.host }}</span>
-          <q-badge
-            v-if="props.row.agent_status !== 'online'"
-            outline
-            color="grey"
-            class="q-ml-xs"
-            :label="props.row.agent_status"
-          />
-          <q-chip
-            v-if="props.row.docker_detected"
-            dense
-            square
-            outline
-            color="grey-7"
-            icon="mdi-docker"
-            class="q-ml-xs"
-            label="Docker"
-          >
-            <q-tooltip>Docker seen {{ dockerSeen(props.row) }}</q-tooltip>
-          </q-chip>
-          <div class="text-caption bk-muted">
-            {{ props.row.client_name }} / {{ props.row.site_name }}
-          </div>
-        </q-td>
-      </template>
-      <template v-slot:body-cell-jobs="props">
-        <q-td :props="props">
-          <span v-if="!props.row.jobs.length" class="bk-muted"
-            >not in any job</span
-          >
-          <q-chip
-            v-for="j in props.row.jobs"
-            :key="j.id"
-            dense
-            square
-            clickable
-            :class="{ 'text-strike': !j.enabled }"
-            @dblclick.stop="openJob(j.id)"
-          >
+    <div style="overflow-x: auto">
+      <q-table
+        dense
+        flat
+        class="bk-rows"
+        :rows="filteredRows"
+        :columns="columns"
+        row-key="agent_id"
+        @row-dblclick="(e, row) => rowDblClickTarget(e) && edit(row)"
+        selection="multiple"
+        v-model:selected="selected"
+        :loading="loading"
+        :pagination="{ rowsPerPage: 50, sortBy: 'client_name' }"
+        no-data-label="No hosts in this scope"
+      >
+        <template v-slot:body-cell-host="props">
+          <q-td :props="props">
             <q-icon
-              :name="healthIcon(j.enabled ? j.health : 'disabled')"
-              :color="healthColor(j.enabled ? j.health : 'disabled')"
-              size="1.25em"
+              :name="
+                props.row.os === 'windows'
+                  ? 'mdi-microsoft-windows'
+                  : 'mdi-linux'
+              "
+              size="xs"
               class="q-mr-xs"
             />
-            {{ j.name }}
-            <q-tooltip>{{
-              (j.enabled
-                ? `${j.name}: ${j.health}`
-                : `${j.name}: job disabled`) + " — double-click to edit the job"
-            }}</q-tooltip>
-          </q-chip>
-        </q-td>
-      </template>
-      <template v-slot:body-cell-health="props">
-        <q-td :props="props">
-          <q-badge
-            :color="healthColor(props.row.health)"
-            :label="props.row.health"
-          />
-        </q-td>
-      </template>
-      <template v-slot:body-cell-last="props">
-        <q-td :props="props">
-          <template v-if="props.row.last_run">
-            <span :class="props.row.health === 'stale' ? 'text-orange' : ''">
-              {{ humanAge(props.row.last_run.age_hours) }}
-            </span>
-            <span class="text-caption bk-muted">
-              · {{ humanBytes(props.row.last_run.bytes_added) }} added
-            </span>
-            <div
-              class="text-caption ellipsis"
-              style="max-width: 380px"
-              :class="
-                props.row.last_run.status === 'error'
-                  ? 'text-negative'
-                  : 'bk-muted'
-              "
+            <span class="text-weight-medium">{{ props.row.host }}</span>
+            <q-badge
+              v-if="props.row.agent_status !== 'online'"
+              outline
+              color="grey"
+              class="q-ml-xs"
+              :label="props.row.agent_status"
+            />
+            <q-chip
+              v-if="props.row.docker_detected"
+              dense
+              square
+              outline
+              color="grey-7"
+              icon="mdi-docker"
+              class="q-ml-xs"
+              label="Docker"
             >
-              {{ props.row.last_run.message }}
+              <q-tooltip>Docker seen {{ dockerSeen(props.row) }}</q-tooltip>
+            </q-chip>
+            <div class="text-caption bk-muted">
+              {{ props.row.client_name }} / {{ props.row.site_name }}
             </div>
-          </template>
-          <span v-else class="bk-muted">never</span>
-        </q-td>
-      </template>
-      <template v-slot:body-cell-actions="props">
-        <q-td :props="props" auto-width>
-          <q-btn dense flat size="sm" icon="edit" @click="edit(props.row)">
-            <q-tooltip>Choose which backup jobs cover this host</q-tooltip>
-          </q-btn>
-          <q-btn
-            dense
-            flat
-            size="sm"
-            icon="play_arrow"
-            :disable="!props.row.jobs.length"
-            @click="runOne(props.row)"
-          >
-            <q-tooltip>Run now</q-tooltip>
-          </q-btn>
-          <q-btn
-            dense
-            flat
-            size="sm"
-            icon="article"
-            :disable="!props.row.last_run"
-            @click="showLog(props.row.last_run)"
-          >
-            <q-tooltip>Last run log</q-tooltip>
-          </q-btn>
-        </q-td>
-      </template>
-    </q-table>
+          </q-td>
+        </template>
+        <template v-slot:body-cell-jobs="props">
+          <q-td :props="props">
+            <span v-if="!props.row.jobs.length" class="bk-muted"
+              >not in any job</span
+            >
+            <q-chip
+              v-for="j in props.row.jobs"
+              :key="j.id"
+              dense
+              square
+              clickable
+              :class="{ 'text-strike': !j.enabled }"
+              @dblclick.stop="openJob(j.id)"
+            >
+              <q-icon
+                :name="healthIcon(j.enabled ? j.health : 'disabled')"
+                :color="healthColor(j.enabled ? j.health : 'disabled')"
+                size="1.25em"
+                class="q-mr-xs"
+              />
+              {{ j.name }}
+              <q-tooltip>{{
+                (j.enabled
+                  ? `${j.name}: ${j.health}`
+                  : `${j.name}: job disabled`) +
+                " — double-click to edit the job"
+              }}</q-tooltip>
+            </q-chip>
+          </q-td>
+        </template>
+        <template v-slot:body-cell-health="props">
+          <q-td :props="props">
+            <q-badge
+              :color="healthColor(props.row.health)"
+              :label="props.row.health"
+            />
+          </q-td>
+        </template>
+        <template v-slot:body-cell-last="props">
+          <q-td :props="props">
+            <template v-if="props.row.last_run">
+              <span :class="props.row.health === 'stale' ? 'text-orange' : ''">
+                {{ humanAge(props.row.last_run.age_hours) }}
+              </span>
+              <span class="text-caption bk-muted">
+                · {{ humanBytes(props.row.last_run.bytes_added) }} added
+              </span>
+              <div
+                class="text-caption ellipsis"
+                style="max-width: 380px"
+                :class="
+                  props.row.last_run.status === 'error'
+                    ? 'text-negative'
+                    : 'bk-muted'
+                "
+              >
+                {{ props.row.last_run.message }}
+              </div>
+            </template>
+            <span v-else class="bk-muted">never</span>
+          </q-td>
+        </template>
+        <template v-slot:body-cell-actions="props">
+          <q-td :props="props">
+            <q-btn dense flat size="sm" icon="edit" @click="edit(props.row)">
+              <q-tooltip>Choose which backup jobs cover this host</q-tooltip>
+            </q-btn>
+            <q-btn
+              dense
+              flat
+              size="sm"
+              icon="play_arrow"
+              :disable="!props.row.jobs.length"
+              @click="runOne(props.row)"
+            >
+              <q-tooltip>Run now</q-tooltip>
+            </q-btn>
+            <q-btn
+              dense
+              flat
+              size="sm"
+              icon="article"
+              :disable="!props.row.last_run"
+              @click="showLog(props.row.last_run)"
+            >
+              <q-tooltip>Last run log</q-tooltip>
+            </q-btn>
+          </q-td>
+        </template>
+      </q-table>
+    </div>
   </div>
 </template>
 
@@ -241,7 +246,14 @@ export default {
           align: "left",
           sortable: true,
         },
-        { name: "actions", label: "", field: "agent_id", align: "right" },
+        {
+          name: "actions",
+          label: "",
+          field: "agent_id",
+          align: "right",
+          style: "width: 120px; min-width: 120px",
+          headerStyle: "width: 120px; min-width: 120px",
+        },
       ],
     };
   },

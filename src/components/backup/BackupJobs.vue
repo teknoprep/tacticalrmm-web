@@ -19,121 +19,123 @@
         on the Hosts tab.
       </span>
     </div>
-    <q-table
-      dense
-      flat
-      class="bk-rows"
-      :rows="filteredRows"
-      :columns="columns"
-      row-key="id"
-      :loading="loading"
-      :pagination="{ rowsPerPage: 50 }"
-      no-data-label="No backup jobs yet — add a location first, then a job"
-      @row-dblclick="(e, row) => rowDblClickTarget(e) && edit(row)"
-    >
-      <template v-slot:body-cell-name="props">
-        <q-td :props="props">
-          <span class="text-weight-medium">{{ props.row.name }}</span>
-          <q-badge
-            v-if="!props.row.enabled"
-            color="grey-7"
-            label="disabled"
-            class="q-ml-xs"
-          />
-          <div class="text-caption bk-muted">
-            {{ props.row.client_name
-            }}{{ props.row.site_name ? ` / ${props.row.site_name}` : "" }}
-          </div>
-        </q-td>
-      </template>
-      <template v-slot:body-cell-scope="props">
-        <q-td :props="props">
-          {{ targetText(props.row) }}
-          <div class="text-caption bk-muted">
-            {{ osText(props.row.os_target) }}
-          </div>
-        </q-td>
-      </template>
-      <template v-slot:body-cell-schedule="props">
-        <q-td :props="props">
-          {{ scheduleText(props.row) }}
-          <div class="text-caption bk-muted">{{ props.row.timezone }}</div>
-        </q-td>
-      </template>
-      <template v-slot:body-cell-backend_name="props">
-        <q-td :props="props">
-          <q-icon
-            :name="providerIcon(props.row.backend_provider)"
-            size="xs"
-            class="q-mr-xs"
-          />
-          {{ props.row.backend_name || "—" }}
-        </q-td>
-      </template>
-      <template v-slot:body-cell-retention="props">
-        <q-td :props="props">
-          {{ props.row.keep_daily }}d / {{ props.row.keep_weekly }}w /
-          {{ props.row.keep_monthly }}m
-        </q-td>
-      </template>
-      <template v-slot:body-cell-health="props">
-        <q-td :props="props">
-          <a
-            class="text-weight-medium q-mr-sm cursor-pointer"
-            @click.stop="openHosts(props.row)"
-            @dblclick.stop
-            >{{ props.row.covered }} host(s)
-            <q-tooltip>Show and set the hosts of this job</q-tooltip></a
-          >
-          <template v-for="(n, k) in props.row.health" :key="k">
+    <div style="overflow-x: auto">
+      <q-table
+        dense
+        flat
+        class="bk-rows"
+        :rows="filteredRows"
+        :columns="columns"
+        row-key="id"
+        :loading="loading"
+        :pagination="{ rowsPerPage: 50 }"
+        no-data-label="No backup jobs yet — add a location first, then a job"
+        @row-dblclick="(e, row) => rowDblClickTarget(e) && edit(row)"
+      >
+        <template v-slot:body-cell-name="props">
+          <q-td :props="props">
+            <span class="text-weight-medium">{{ props.row.name }}</span>
             <q-badge
-              v-if="n"
-              :color="healthColor(k)"
-              :label="`${n} ${k}`"
+              v-if="!props.row.enabled"
+              color="grey-7"
+              label="disabled"
+              class="q-ml-xs"
+            />
+            <div class="text-caption bk-muted">
+              {{ props.row.client_name
+              }}{{ props.row.site_name ? ` / ${props.row.site_name}` : "" }}
+            </div>
+          </q-td>
+        </template>
+        <template v-slot:body-cell-scope="props">
+          <q-td :props="props">
+            {{ targetText(props.row) }}
+            <div class="text-caption bk-muted">
+              {{ osText(props.row.os_target) }}
+            </div>
+          </q-td>
+        </template>
+        <template v-slot:body-cell-schedule="props">
+          <q-td :props="props">
+            {{ scheduleText(props.row) }}
+            <div class="text-caption bk-muted">{{ props.row.timezone }}</div>
+          </q-td>
+        </template>
+        <template v-slot:body-cell-backend_name="props">
+          <q-td :props="props">
+            <q-icon
+              :name="providerIcon(props.row.backend_provider)"
+              size="xs"
               class="q-mr-xs"
             />
-          </template>
-        </q-td>
-      </template>
-      <template v-slot:body-cell-actions="props">
-        <q-td :props="props" auto-width class="bk-actions">
-          <q-btn
-            dense
-            flat
-            no-caps
-            size="sm"
-            icon="dns"
-            label="Hosts"
-            @click.stop="openHosts(props.row)"
-            @dblclick.stop
-          >
-            <q-tooltip>Show and set the hosts of this job</q-tooltip>
-          </q-btn>
-          <q-btn dense flat size="sm" icon="edit" @click="edit(props.row)"
-            ><q-tooltip>Edit</q-tooltip></q-btn
-          >
-          <q-btn
-            dense
-            flat
-            size="sm"
-            icon="content_copy"
-            @click="copy(props.row)"
-          >
-            <q-tooltip>Duplicate</q-tooltip>
-          </q-btn>
-          <q-btn
-            dense
-            flat
-            size="sm"
-            icon="delete"
-            color="negative"
-            @click="remove(props.row)"
-          >
-            <q-tooltip>Delete</q-tooltip>
-          </q-btn>
-        </q-td>
-      </template>
-    </q-table>
+            {{ props.row.backend_name || "—" }}
+          </q-td>
+        </template>
+        <template v-slot:body-cell-retention="props">
+          <q-td :props="props">
+            {{ props.row.keep_daily }}d / {{ props.row.keep_weekly }}w /
+            {{ props.row.keep_monthly }}m
+          </q-td>
+        </template>
+        <template v-slot:body-cell-health="props">
+          <q-td :props="props">
+            <a
+              class="text-weight-medium q-mr-sm cursor-pointer"
+              @click.stop="openHosts(props.row)"
+              @dblclick.stop
+              >{{ props.row.covered }} host(s)
+              <q-tooltip>Show and set the hosts of this job</q-tooltip></a
+            >
+            <template v-for="(n, k) in props.row.health" :key="k">
+              <q-badge
+                v-if="n"
+                :color="healthColor(k)"
+                :label="`${n} ${k}`"
+                class="q-mr-xs"
+              />
+            </template>
+          </q-td>
+        </template>
+        <template v-slot:body-cell-actions="props">
+          <q-td :props="props" class="bk-actions">
+            <q-btn
+              dense
+              flat
+              no-caps
+              size="sm"
+              icon="dns"
+              label="Hosts"
+              @click.stop="openHosts(props.row)"
+              @dblclick.stop
+            >
+              <q-tooltip>Show and set the hosts of this job</q-tooltip>
+            </q-btn>
+            <q-btn dense flat size="sm" icon="edit" @click="edit(props.row)"
+              ><q-tooltip>Edit</q-tooltip></q-btn
+            >
+            <q-btn
+              dense
+              flat
+              size="sm"
+              icon="content_copy"
+              @click="copy(props.row)"
+            >
+              <q-tooltip>Duplicate</q-tooltip>
+            </q-btn>
+            <q-btn
+              dense
+              flat
+              size="sm"
+              icon="delete"
+              color="negative"
+              @click="remove(props.row)"
+            >
+              <q-tooltip>Delete</q-tooltip>
+            </q-btn>
+          </q-td>
+        </template>
+      </q-table>
+    </div>
   </div>
 </template>
 
@@ -196,7 +198,14 @@ export default {
           align: "left",
           sortable: true,
         },
-        { name: "actions", label: "", field: "id", align: "right" },
+        {
+          name: "actions",
+          label: "",
+          field: "id",
+          align: "right",
+          style: "width: 140px; min-width: 140px",
+          headerStyle: "width: 140px; min-width: 140px",
+        },
       ],
     };
   },

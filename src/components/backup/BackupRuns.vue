@@ -20,101 +20,108 @@
         @update:model-value="load"
       />
     </div>
-    <q-table
-      dense
-      flat
-      :rows="filteredRows"
-      :columns="columns"
-      row-key="id"
-      class="bk-rows"
-      @row-dblclick="(e, row) => rowDblClickTarget(e) && showLog(row)"
-      :loading="loading"
-      :pagination="{ rowsPerPage: 50 }"
-      no-data-label="No backup runs recorded for this scope"
-    >
-      <template v-slot:body-cell-host="props">
-        <q-td :props="props">
-          <div class="text-weight-medium">{{ props.row.host }}</div>
-          <div class="text-caption bk-muted">
-            {{ props.row.client_name }} / {{ props.row.site_name }}
-          </div>
-        </q-td>
-      </template>
-      <template v-slot:body-cell-status="props">
-        <q-td :props="props">
-          <q-badge
-            :color="runColor(props.row.status)"
-            :label="props.row.status"
-          />
-          <q-badge
-            v-if="props.row.trigger !== 'schedule'"
-            outline
-            color="grey"
-            class="q-ml-xs"
-            :label="props.row.trigger"
-          />
-        </q-td>
-      </template>
-      <template v-slot:body-cell-when="props">
-        <q-td :props="props">
-          <span :class="props.row.age_hours > stale ? 'text-orange' : ''">{{
-            humanAge(props.row.age_hours)
-          }}</span>
-          <div class="text-caption bk-muted" v-if="props.row.duration_seconds">
-            took {{ humanDuration(props.row.duration_seconds) }}
-          </div>
-        </q-td>
-      </template>
-      <template v-slot:body-cell-data="props">
-        <q-td :props="props">
-          {{ humanBytes(props.row.bytes_added) }}
-          <span class="text-caption bk-muted"
-            >of {{ humanBytes(props.row.total_bytes) }}</span
-          >
-          <div class="text-caption bk-muted" v-if="props.row.snapshots">
-            {{ props.row.snapshots }} restore points
-          </div>
-        </q-td>
-      </template>
-      <template v-slot:body-cell-message="props">
-        <q-td :props="props">
-          <div
-            class="text-caption ellipsis"
-            style="max-width: 420px"
-            :class="props.row.status === 'error' ? 'text-negative' : 'bk-muted'"
-          >
-            {{ props.row.message }}
-          </div>
-        </q-td>
-      </template>
-      <template v-slot:body-cell-actions="props">
-        <q-td :props="props" auto-width>
-          <q-btn
-            v-if="
-              ['pending', 'dispatched', 'running'].includes(props.row.status)
-            "
-            dense
-            flat
-            size="sm"
-            color="negative"
-            icon="stop_circle"
-            :loading="stopping === props.row.id"
-            @click="cancelRun(props.row)"
-          >
-            <q-tooltip>Cancel this run</q-tooltip>
-          </q-btn>
-          <q-btn
-            dense
-            flat
-            size="sm"
-            icon="article"
-            @click="showLog(props.row)"
-          >
-            <q-tooltip>Log</q-tooltip>
-          </q-btn>
-        </q-td>
-      </template>
-    </q-table>
+    <div style="overflow-x: auto">
+      <q-table
+        dense
+        flat
+        :rows="filteredRows"
+        :columns="columns"
+        row-key="id"
+        class="bk-rows"
+        @row-dblclick="(e, row) => rowDblClickTarget(e) && showLog(row)"
+        :loading="loading"
+        :pagination="{ rowsPerPage: 50 }"
+        no-data-label="No backup runs recorded for this scope"
+      >
+        <template v-slot:body-cell-host="props">
+          <q-td :props="props">
+            <div class="text-weight-medium">{{ props.row.host }}</div>
+            <div class="text-caption bk-muted">
+              {{ props.row.client_name }} / {{ props.row.site_name }}
+            </div>
+          </q-td>
+        </template>
+        <template v-slot:body-cell-status="props">
+          <q-td :props="props">
+            <q-badge
+              :color="runColor(props.row.status)"
+              :label="props.row.status"
+            />
+            <q-badge
+              v-if="props.row.trigger !== 'schedule'"
+              outline
+              color="grey"
+              class="q-ml-xs"
+              :label="props.row.trigger"
+            />
+          </q-td>
+        </template>
+        <template v-slot:body-cell-when="props">
+          <q-td :props="props">
+            <span :class="props.row.age_hours > stale ? 'text-orange' : ''">{{
+              humanAge(props.row.age_hours)
+            }}</span>
+            <div
+              class="text-caption bk-muted"
+              v-if="props.row.duration_seconds"
+            >
+              took {{ humanDuration(props.row.duration_seconds) }}
+            </div>
+          </q-td>
+        </template>
+        <template v-slot:body-cell-data="props">
+          <q-td :props="props">
+            {{ humanBytes(props.row.bytes_added) }}
+            <span class="text-caption bk-muted"
+              >of {{ humanBytes(props.row.total_bytes) }}</span
+            >
+            <div class="text-caption bk-muted" v-if="props.row.snapshots">
+              {{ props.row.snapshots }} restore points
+            </div>
+          </q-td>
+        </template>
+        <template v-slot:body-cell-message="props">
+          <q-td :props="props">
+            <div
+              class="text-caption ellipsis"
+              style="max-width: 420px"
+              :class="
+                props.row.status === 'error' ? 'text-negative' : 'bk-muted'
+              "
+            >
+              {{ props.row.message }}
+            </div>
+          </q-td>
+        </template>
+        <template v-slot:body-cell-actions="props">
+          <q-td :props="props">
+            <q-btn
+              v-if="
+                ['pending', 'dispatched', 'running'].includes(props.row.status)
+              "
+              dense
+              flat
+              size="sm"
+              color="negative"
+              icon="stop_circle"
+              :loading="stopping === props.row.id"
+              @click="cancelRun(props.row)"
+            >
+              <q-tooltip>Cancel this run</q-tooltip>
+            </q-btn>
+            <q-btn
+              dense
+              flat
+              size="sm"
+              icon="article"
+              @click="showLog(props.row)"
+            >
+              <q-tooltip>Log</q-tooltip>
+            </q-btn>
+          </q-td>
+        </template>
+      </q-table>
+    </div>
   </div>
 </template>
 
@@ -187,7 +194,14 @@ export default {
           sortable: true,
         },
         { name: "message", label: "Result", field: "message", align: "left" },
-        { name: "actions", label: "", field: "id", align: "right" },
+        {
+          name: "actions",
+          label: "",
+          field: "id",
+          align: "right",
+          style: "width: 96px; min-width: 96px",
+          headerStyle: "width: 96px; min-width: 96px",
+        },
       ],
     };
   },
