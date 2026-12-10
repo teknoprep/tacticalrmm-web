@@ -49,8 +49,42 @@
               />
             </q-td>
           </template>
+          <template v-slot:body-cell-mode="props">
+            <q-td :props="props">
+              {{ props.row.mode === "direct" ? "Direct (SSH)" : "Agent" }}
+            </q-td>
+          </template>
+          <template v-slot:body-cell-status="props">
+            <q-td :props="props">
+              <template v-if="props.row.mode === 'direct'">
+                <q-chip
+                  dense
+                  square
+                  :color="directColor(props.row)"
+                  text-color="white"
+                  :label="directLabel(props.row)"
+                >
+                  <q-tooltip v-if="props.row.last_direct_error">{{
+                    props.row.last_direct_error
+                  }}</q-tooltip>
+                </q-chip>
+              </template>
+              <span v-else class="bk-muted">—</span>
+            </q-td>
+          </template>
           <template v-slot:body-cell-actions="props">
             <q-td :props="props" class="bk-actions">
+              <q-btn
+                v-if="props.row.mode === 'direct'"
+                dense
+                flat
+                size="sm"
+                icon="network_check"
+                :loading="testingId === props.row.id"
+                @click="testHost(props.row)"
+              >
+                <q-tooltip>Test connection</q-tooltip>
+              </q-btn>
               <q-btn
                 dense
                 flat
@@ -153,15 +187,96 @@
               hide-bottom-space
               :rules="[req]"
             />
-            <q-input
+            <q-select
               outlined
               stack-label
               dense
+              v-model="hostForm.mode"
+              :options="modeOptions"
+              emit-value
+              map-options
+              label="Connection"
+              hint="Direct: the backend runs the validation over SSH, no agent needed"
+              hide-bottom-space
+            />
+            <q-select
+              v-if="hostForm.mode === 'agent'"
+              outlined
+              stack-label
+              dense
+              use-input
+              input-debounce="0"
               v-model="hostForm.agent_id"
-              label="RMM agent id of the Proxmox host"
+              :options="agentFiltered"
+              @filter="filterAgents"
+              emit-value
+              map-options
+              label="RMM agent of the Proxmox host"
+              hint="Must be the Proxmox host itself"
               hide-bottom-space
               :rules="[req, agentRule]"
             />
+            <template v-else>
+              <div class="row q-col-gutter-sm">
+                <q-input
+                  class="col-6"
+                  outlined
+                  stack-label
+                  dense
+                  v-model="hostForm.ssh_host"
+                  label="SSH host"
+                  hide-bottom-space
+                  :rules="[req]"
+                />
+                <q-input
+                  class="col-3"
+                  outlined
+                  stack-label
+                  dense
+                  type="number"
+                  v-model.number="hostForm.ssh_port"
+                  label="Port"
+                  hide-bottom-space
+                  :rules="[range(1, 65535)]"
+                />
+                <q-input
+                  class="col-3"
+                  outlined
+                  stack-label
+                  dense
+                  v-model="hostForm.ssh_user"
+                  label="User"
+                  hide-bottom-space
+                  :rules="[req]"
+                />
+              </div>
+              <q-input
+                outlined
+                stack-label
+                dense
+                type="textarea"
+                autogrow
+                v-model="hostForm.ssh_key_enc"
+                :label="
+                  hostForm.has_ssh_key
+                    ? 'Private key — key on file (paste to replace)'
+                    : 'Private key'
+                "
+                :placeholder="hostForm.has_ssh_key ? 'Key on file' : ''"
+                hint="Write-only: stored encrypted, never shown again"
+                hide-bottom-space
+                :rules="[keyRule]"
+              />
+              <q-input
+                outlined
+                stack-label
+                dense
+                v-model="hostForm.ssh_fingerprint"
+                label="Pinned host key fingerprint"
+                hint="SHA256:… (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub) — required; the connection fails closed without it"
+                hide-bottom-space
+              />
+            </template>
             <div class="row q-col-gutter-sm">
               <q-input
                 class="col-4"
@@ -418,8 +533,10 @@
 import { ref, computed, onMounted } from "vue";
 import { useDialogPluginComponent, useQuasar } from "quasar";
 import {
+  fetchBackupHosts,
   fetchValidationHosts,
   saveValidationHost,
+  testValidationHost,
   deleteValidationHost,
   fetchValidationTemplates,
   saveValidationTemplate,
@@ -438,7 +555,7 @@ const actions = {
   label: "",
   field: "id",
   align: "right",
-  style: "width: 80px; min-width: 80px",
+  style: "width: 110px; min-width: 110px",
 };
 const list = (t) =>
   String(t || "")
@@ -486,12 +603,20 @@ export default {
       hostForm.value = h
         ? {
             ...h,
+            ssh_key_enc: "",
             rmm_hosts: (h.rmm_hosts || []).join(", "),
             dns_allow: (h.dns_allow || []).join(", "),
           }
         : {
             name: "",
+            mode: "agent",
             agent_id: "",
+            ssh_host: "",
+            ssh_port: 22,
+            ssh_user: "root",
+            ssh_key_enc: "",
+            ssh_fingerprint: "",
+            has_ssh_key: false,
             node: "",
             storage: "",
             bridge: "vmbr99",
@@ -537,16 +662,21 @@ export default {
         saving.value = false;
       }
     }
-    const saveHost = () =>
-      persist(
+    const saveHost = () => {
+      const f = { ...hostForm.value };
+      delete f.has_ssh_key;
+      if (!f.ssh_key_enc) delete f.ssh_key_enc; // blank = keep the key on file
+      if (f.mode === "direct" && !f.agent_id) delete f.agent_id;
+      return persist(
         saveValidationHost,
         {
-          ...hostForm.value,
+          ...f,
           rmm_hosts: list(hostForm.value.rmm_hosts),
           dns_allow: list(hostForm.value.dns_allow),
         },
         hostOpen,
       );
+    };
     const saveTemplate = () =>
       persist(
         saveValidationTemplate,
@@ -570,6 +700,73 @@ export default {
       });
     }
 
+    // agents for the picker (all of them; the Proxmox host itself must be chosen)
+    const agents = ref([]);
+    const agentQuery = ref("");
+    const agentOptions = computed(() =>
+      agents.value.map((a) => ({
+        label: `${a.host || a.hostname || a.agent_id}${
+          a.client_name ? ` — ${a.client_name}` : ""
+        }`,
+        value: a.agent_id,
+      })),
+    );
+    const agentFiltered = computed(() => {
+      const q = agentQuery.value.toLowerCase();
+      const opts = agentOptions.value;
+      const cur = hostForm.value.agent_id;
+      const out = q
+        ? opts.filter((o) => o.label.toLowerCase().includes(q))
+        : opts;
+      return cur && !out.some((o) => o.value === cur)
+        ? [{ label: cur, value: cur }, ...out]
+        : out;
+    });
+    function filterAgents(val, update) {
+      update(() => {
+        agentQuery.value = val || "";
+      });
+    }
+    onMounted(async () => {
+      try {
+        agents.value = await fetchBackupHosts({ all: 1 });
+      } catch (e) {
+        /* interceptor notifies */
+      }
+    });
+
+    const testingId = ref(null);
+    async function testHost(h) {
+      testingId.value = h.id;
+      try {
+        const r = await testValidationHost(h.id);
+        $q.notify({
+          type: r.ok ? "positive" : "negative",
+          message: r.ok
+            ? `${h.name}: connected — ${String(r.output).trim()}`
+            : `${h.name}: ${r.error}`,
+          timeout: r.ok ? 4000 : 10000,
+        });
+        await load();
+      } catch (e) {
+        /* interceptor notifies */
+      } finally {
+        testingId.value = null;
+      }
+    }
+    const directLabel = (h) =>
+      h.last_direct_ok && !h.last_direct_error
+        ? `ok ${String(h.last_direct_ok).slice(0, 16).replace("T", " ")}`
+        : h.last_direct_error
+          ? "error"
+          : "not tested";
+    const directColor = (h) =>
+      h.last_direct_error
+        ? "negative"
+        : h.last_direct_ok
+          ? "positive"
+          : "grey-7";
+
     const req = (v) =>
       (v !== null && v !== undefined && String(v).trim().length > 0) ||
       "*Required";
@@ -592,6 +789,18 @@ export default {
       editTemplate,
       saveHost,
       saveTemplate,
+      modeOptions: [
+        { label: "Direct (SSH, no agent)", value: "direct" },
+        { label: "Agent (TRMM agent on the Proxmox host)", value: "agent" },
+      ],
+      agentFiltered,
+      filterAgents,
+      testingId,
+      testHost,
+      directLabel,
+      directColor,
+      keyRule: (v) =>
+        !!v || !!hostForm.value.has_ssh_key || "*Required for a new host",
       removeHost: (r) => confirmDelete(r, "host", deleteValidationHost),
       removeTemplate: (r) =>
         confirmDelete(r, "template", deleteValidationTemplate),
@@ -605,6 +814,8 @@ export default {
       bridgeRule: (v) => /^vmbr\d+$/.test(v || "") || "Like vmbr9",
       hostColumns: [
         col("name", "Name"),
+        col("mode", "Connection"),
+        col("status", "SSH status"),
         col("node", "Node"),
         col("storage", "Storage"),
         col("bridge", "Bridge"),

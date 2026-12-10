@@ -208,6 +208,12 @@ export async function saveValidationHost(payload) {
   return data;
 }
 
+// direct (SSH) hosts: runs `pveversion` over the saved SSH settings -> {ok, output, error, offered}
+export async function testValidationHost(id) {
+  const { data } = await axios.post(`${vUrl}/hosts/${id}/test/`);
+  return data;
+}
+
 export async function deleteValidationHost(id) {
   const { data } = await axios.delete(`${vUrl}/hosts/${id}/`);
   return data;
