@@ -257,3 +257,42 @@ export function optionsInfo(options) {
     .map((o) => `<li><b>${o.label}</b>: ${o.info}</li>`)
     .join("")}</ul>`;
 }
+
+// live progress helpers
+export function humanSpeed(bytesPerSecond) {
+  if (
+    bytesPerSecond == null ||
+    !isFinite(bytesPerSecond) ||
+    bytesPerSecond <= 0
+  )
+    return "";
+  return `${humanBytes(bytesPerSecond)}/s`;
+}
+export function etaText(seconds) {
+  if (seconds == null || !isFinite(seconds) || seconds < 0) return "";
+  const s = Math.round(seconds);
+  if (s < 60) return `${s} s`;
+  if (s < 3600)
+    return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+  return `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")} min`;
+}
+export function secondsAgoText(s) {
+  if (s == null) return "";
+  return s < 2 ? "just now" : `${Math.round(s)} s ago`;
+}
+// the progress fields of a run row / stream event -> what the UI shows
+export function progressView(p) {
+  if (!p) return null;
+  const pct =
+    p.progress_pct == null ? null : Math.min(100, Math.max(0, p.progress_pct));
+  return {
+    action: p.current_action || "",
+    pct,
+    done: p.progress_bytes_done,
+    total: p.progress_bytes_total,
+    eta: p.progress_eta_seconds,
+    files: p.progress_files_done,
+    age: p.log_age_seconds,
+    stalled: !!p.stalled,
+  };
+}

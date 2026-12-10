@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="row items-center q-gutter-sm q-mb-xs">
-      <q-btn dense flat icon="refresh" @click="load"
+      <q-btn dense flat icon="refresh" @click="load()"
         ><q-tooltip>Refresh</q-tooltip></q-btn
       >
       <q-btn-toggle
@@ -17,7 +17,7 @@
           { label: 'Running', value: 'running' },
           { label: 'Queued', value: 'pending' },
         ]"
-        @update:model-value="load"
+        @update:model-value="load()"
       />
     </div>
     <div style="overflow-x: auto">
@@ -54,6 +54,7 @@
               class="q-ml-xs"
               :label="props.row.trigger"
             />
+            <BackupRunProgress :run="props.row" class="q-mt-xs" />
           </q-td>
         </template>
         <template v-slot:body-cell-when="props">
@@ -127,20 +128,11 @@
         </template>
         <template v-slot:body-cell-actions="props">
           <q-td :props="props">
-            <q-btn
-              v-if="
-                ['pending', 'dispatched', 'running'].includes(props.row.status)
-              "
-              dense
-              flat
-              size="sm"
-              color="negative"
-              icon="stop_circle"
-              :loading="stopping === props.row.id"
-              @click="cancelRun(props.row)"
-            >
-              <q-tooltip>Cancel this run</q-tooltip>
-            </q-btn>
+            <BackupStopButton
+              :run="props.row"
+              class="q-mr-xs"
+              @stopped="(run) => onStopped(props.row, run)"
+            />
             <q-btn
               dense
               flat
@@ -158,7 +150,7 @@
 </template>
 
 <script>
-import { cancelBackupRun, fetchBackupRuns } from "@/api/backup";
+import { fetchBackupRuns, ACTIVE_STATUSES } from "@/api/backup";
 import {
   humanAge,
   humanBytes,
@@ -168,9 +160,12 @@ import {
   rowDblClickTarget,
 } from "@/components/backup/backupFormat";
 import BackupLogDialog from "@/components/backup/BackupLogDialog.vue";
+import BackupRunProgress from "@/components/backup/BackupRunProgress.vue";
+import BackupStopButton from "@/components/backup/BackupStopButton.vue";
 
 export default {
   name: "BackupRuns",
+  components: { BackupRunProgress, BackupStopButton },
   props: {
     client: { type: [String, Number], default: null },
     site: { type: [String, Number], default: null },
@@ -180,7 +175,7 @@ export default {
   data() {
     return {
       loading: false,
-      stopping: null,
+      timer: null,
       status: "",
       rows: [],
       columns: [
@@ -245,8 +240,8 @@ export default {
           label: "",
           field: "id",
           align: "right",
-          style: "width: 96px; min-width: 96px",
-          headerStyle: "width: 96px; min-width: 96px",
+          style: "width: 150px; min-width: 150px",
+          headerStyle: "width: 150px; min-width: 150px",
         },
       ],
     };
@@ -280,6 +275,15 @@ export default {
   },
   mounted() {
     this.load();
+    // active runs move: refresh the table while any row is active (and the tab is visible), never otherwise
+    this.timer = setInterval(() => {
+      if (document.visibilityState === "hidden" || this.loading) return;
+      if (this.rows.some((r) => ACTIVE_STATUSES.includes(r.status)))
+        this.load(true);
+    }, 6000);
+  },
+  beforeUnmount() {
+    if (this.timer) clearInterval(this.timer);
   },
   methods: {
     rowDblClickTarget,
@@ -288,8 +292,8 @@ export default {
     formatDuration,
     changesText,
     runColor,
-    async load() {
-      this.loading = true;
+    async load(quiet = false) {
+      if (!quiet) this.loading = true;
       const p = {};
       if (this.site) p.site = this.site;
       else if (this.client) p.client = this.client;
@@ -297,44 +301,19 @@ export default {
       try {
         this.rows = await fetchBackupRuns(p);
       } catch (e) {
-        this.rows = [];
+        if (!quiet) this.rows = [];
       } finally {
         this.loading = false;
       }
     },
-    cancelRun(row) {
-      this.$q
-        .dialog({
-          title: "Cancel backup run",
-          message:
-            "Stop this backup run? The agent stops restic and cleans up. Data already uploaded stays in the repository.",
-          cancel: true,
-          persistent: true,
-          ok: { label: "Stop run", color: "negative", flat: true },
-        })
-        .onOk(async () => {
-          this.stopping = row.id;
-          try {
-            const run = await cancelBackupRun(row.id);
-            const i = this.rows.findIndex((r) => r.id === row.id);
-            if (i >= 0) this.rows.splice(i, 1, { ...this.rows[i], ...run });
-            this.$q.notify({
-              type: "positive",
-              message:
-                run.status === "cancelled"
-                  ? "Run cancelled"
-                  : "Stop requested; the agent stops within about 15 seconds",
-            });
-          } catch (e) {
-            this.$q.notify({
-              type: "negative",
-              message: e?.response?.data?.detail || "Could not cancel the run",
-            });
-            this.load();
-          } finally {
-            this.stopping = null;
-          }
-        });
+    onStopped(row, run) {
+      if (!run) return this.load(true); // already finished (409) or failed: show the truth
+      const i = this.rows.findIndex((r) => r.id === row.id);
+      if (i >= 0) this.rows.splice(i, 1, { ...this.rows[i], ...run });
+      // the agent stops within ~10 s: look again soon so the row flips to cancelled without a manual refresh
+      [3000, 8000, 15000].forEach((ms) =>
+        setTimeout(() => this.load(true), ms),
+      );
     },
     showLog(row) {
       this.$q.dialog({

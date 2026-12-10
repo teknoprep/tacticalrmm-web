@@ -1,4 +1,6 @@
 import axios from "axios";
+import { getBaseUrl } from "@/boot/axios";
+import { useAuthStore } from "@/stores/auth";
 
 const baseUrl = "/backup";
 
@@ -38,6 +40,81 @@ export async function fetchBackupRunLog(id, offset) {
     skipGlobalErrorNotify: true,
   });
   return data;
+}
+
+export const ACTIVE_STATUSES = ["pending", "dispatched", "running"];
+
+// Live log over server-sent events. EventSource cannot send the Authorization header, so this is fetch()
+// plus a small parser. Events: log {offset, chunk}, progress {...fields}, done {status, message, offset},
+// reconnect {offset}; ": keepalive" comments are ignored. Resolves with "done" when the run ended and with
+// "ended" when the server closed the stream first (the caller reconnects from its last offset);
+// rejects (error.status set for HTTP errors) when the stream could not be read. Abort with `signal`.
+export async function streamBackupRunLog(id, offset, handlers, signal) {
+  const auth = useAuthStore();
+  const resp = await fetch(
+    `${getBaseUrl()}${baseUrl}/runs/${id}/log/stream/?offset=${encodeURIComponent(offset)}`,
+    {
+      headers: {
+        Authorization: `Token ${auth.token}`,
+        Accept: "text/event-stream",
+      },
+      credentials: "include",
+      cache: "no-store",
+      signal,
+    },
+  );
+  if (!resp.ok || !resp.body) {
+    const err = new Error(`live log stream failed (${resp.status})`);
+    err.status = resp.status;
+    throw err;
+  }
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buf = "";
+  let outcome = "ended";
+  const dispatch = (block) => {
+    let name = "message";
+    const data = [];
+    for (const line of block.split("\n")) {
+      if (line.startsWith("event:")) name = line.slice(6).trim();
+      else if (line.startsWith("data:"))
+        data.push(line.slice(5).replace(/^ /, ""));
+    }
+    if (!data.length) return;
+    let payload;
+    try {
+      payload = JSON.parse(data.join("\n"));
+    } catch (e) {
+      return;
+    }
+    if (name === "log") handlers.onLog?.(payload);
+    else if (name === "progress") handlers.onProgress?.(payload);
+    else if (name === "done") {
+      outcome = "done";
+      handlers.onDone?.(payload);
+    }
+  };
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      buf = buf.replace(/\r\n/g, "\n");
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        dispatch(buf.slice(0, i));
+        buf = buf.slice(i + 2);
+      }
+      if (outcome === "done") break;
+    }
+  } finally {
+    try {
+      await reader.cancel();
+    } catch (e) {
+      /* already closed */
+    }
+  }
+  return outcome;
 }
 
 // jobs ("policies" in the API)

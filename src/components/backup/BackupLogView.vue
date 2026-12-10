@@ -13,15 +13,18 @@
         @click="refresh"
       />
       <q-toggle
-        v-if="fetcher"
+        v-if="fetcher && mode === 'poll'"
         v-model="autoRefresh"
         dense
         size="sm"
         label="Auto-refresh (5 s)"
       />
-      <span v-if="fetcher && updatedText" class="text-caption bk-muted">{{
-        updatedText
-      }}</span>
+      <span
+        v-if="fetcher && updatedText"
+        class="text-caption"
+        :class="prog && prog.stalled ? 'text-negative' : 'bk-muted'"
+        >{{ updatedText }}</span
+      >
       <q-btn
         dense
         flat
@@ -61,7 +64,7 @@
         text-color="white"
         icon="fiber_manual_record"
         class="bk-live"
-        >LIVE</q-chip
+        >{{ mode === "stream" ? "LIVE" : "LIVE (polling)" }}</q-chip
       >
       <q-chip
         v-else-if="state === 'finished'"
@@ -94,6 +97,46 @@
         @click="jumpToLive"
       />
     </div>
+    <div v-if="showProgress" class="q-mb-sm bk-progress">
+      <div class="row items-center no-wrap q-mb-xs">
+        <span class="text-weight-medium">{{ prog.action || "Working…" }}</span>
+        <q-space />
+        <span
+          class="text-caption"
+          :class="prog.stalled ? 'text-negative text-weight-bold' : 'bk-muted'"
+        >
+          <q-icon v-if="prog.stalled" name="warning" size="16px" />
+          {{ ageLine }}
+        </span>
+      </div>
+      <q-linear-progress
+        v-if="prog.pct != null"
+        :value="prog.pct / 100"
+        :color="prog.stalled ? 'negative' : 'primary'"
+        track-color="grey-4"
+        rounded
+        size="10px"
+      />
+      <q-linear-progress
+        v-else
+        indeterminate
+        :color="prog.stalled ? 'negative' : 'primary'"
+        track-color="grey-4"
+        size="6px"
+      />
+      <div class="row q-gutter-x-md text-caption bk-muted q-mt-xs">
+        <span v-if="prog.pct != null">{{ prog.pct }}%</span>
+        <span v-if="prog.done != null"
+          >{{ humanBytes(prog.done)
+          }}<template v-if="prog.total">
+            / {{ humanBytes(prog.total) }}</template
+          ></span
+        >
+        <span v-if="speedText">{{ speedText }}</span>
+        <span v-if="etaLine">ETA {{ etaLine }}</span>
+        <span v-if="prog.files != null">{{ prog.files }} files</span>
+      </div>
+    </div>
     <pre
       ref="bodyEl"
       class="q-ma-none bk-logbody"
@@ -114,6 +157,12 @@ import {
   onBeforeUnmount,
 } from "vue";
 import { useQuasar, copyToClipboard } from "quasar";
+import {
+  humanBytes,
+  etaText,
+  humanSpeed,
+  progressView,
+} from "@/components/backup/backupFormat";
 
 const POLL_MS = 5000;
 const MAX_LIVE_MS = 60 * 60 * 1000;
@@ -128,6 +177,9 @@ export default {
     filename: { type: String, default: "backup" },
     // live mode: async (offset) => { offset, chunk, eof, status, ... }
     fetcher: { type: Function, default: null },
+    // live mode over SSE: async (offset, { onLog, onProgress, onDone }, signal) => "done" | "ended".
+    // The view falls back to polling `fetcher` when the stream fails twice in a row.
+    stream: { type: Function, default: null },
   },
   emits: ["update", "loaded"],
   setup(props, { emit }) {
@@ -144,18 +196,140 @@ export default {
     const lastAt = ref(0);
     const now = ref(Date.now());
     const busy = ref(false);
+    const mode = ref(props.stream ? "stream" : "poll");
+    const prog = ref(null);
+    const progAt = ref(0);
+    const speed = ref(null);
+    let sample = null;
+    let abort = null;
+    let reconnectTimer = null;
+    let streamFails = 0;
     // one poll timer, one in-flight request: polls never overlap
     let timer = null;
     let ticker = null;
     let closed = false;
     let startedAt = 0;
     let errors = 0;
+    const showProgress = computed(
+      () => !!props.stream && state.value === "live" && !!prog.value,
+    );
+    const progAge = computed(() => {
+      if (!prog.value || prog.value.age == null) return null;
+      return prog.value.age + Math.max(0, (now.value - progAt.value) / 1000);
+    });
+    const ageLine = computed(() => {
+      if (progAge.value == null) return "waiting for the first update";
+      const s = Math.round(progAge.value);
+      return prog.value.stalled
+        ? `no update for ${s} s`
+        : `updated ${s < 2 ? "just now" : `${s} s ago`}`;
+    });
+    const speedText = computed(() => humanSpeed(speed.value));
+    const etaLine = computed(() => {
+      const p = prog.value;
+      if (!p) return "";
+      if (p.eta != null) return etaText(p.eta);
+      if (speed.value && p.total && p.done != null)
+        return etaText((p.total - p.done) / speed.value);
+      return "";
+    });
     const updatedText = computed(() => {
+      if (mode.value === "stream" && prog.value && showProgress.value)
+        return ageLine.value;
       if (!lastAt.value) return "";
       const s = Math.max(0, Math.round((now.value - lastAt.value) / 1000));
       return s < 2 ? "updated just now" : `updated ${s} s ago`;
     });
     const isHidden = () => document.visibilityState === "hidden";
+
+    // progress: from a stream event or from the serializer fields of a poll
+    function setProgress(p) {
+      if (!p) return;
+      const v = progressView(p);
+      const t = Date.now();
+      if (
+        v.done != null &&
+        sample &&
+        v.done > sample.done &&
+        t - sample.at >= 500
+      ) {
+        const inst = ((v.done - sample.done) / (t - sample.at)) * 1000;
+        speed.value =
+          speed.value == null ? inst : speed.value * 0.7 + inst * 0.3; // smoothed
+      } else if (v.done == null || (sample && v.done < sample.done)) {
+        speed.value = null; // a new phase
+      }
+      if (v.done != null && (!sample || v.done !== sample.done))
+        sample = { done: v.done, at: t };
+      if (v.done == null) sample = null;
+      prog.value = v;
+      progAt.value = t;
+      now.value = t;
+    }
+
+    function stopStream() {
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+      if (abort) abort.abort();
+      abort = null;
+    }
+    function startStream() {
+      if (closed || !props.stream) return;
+      stopStream();
+      const ctrl = new AbortController();
+      abort = ctrl;
+      state.value = "live";
+      let ended = false;
+      const handlers = {
+        onLog(d) {
+          streamFails = 0;
+          lastAt.value = Date.now();
+          now.value = lastAt.value;
+          if (d.chunk) {
+            live.value += d.chunk;
+            if (stick.value) scrollToEnd();
+          }
+          offset.value = d.offset;
+          emit("loaded");
+        },
+        onProgress(p) {
+          streamFails = 0;
+          lastAt.value = Date.now();
+          setProgress(p);
+          emit("update", { status: p.status, progress: p });
+          emit("loaded");
+        },
+        onDone(d) {
+          ended = true;
+          prog.value = null;
+          emit("update", { status: d.status, message: d.message });
+          // one last plain read: the summary, and any tail the stream did not carry
+          autoRefresh.value = false;
+          poll();
+        },
+      };
+      props
+        .stream(offset.value, handlers, ctrl.signal)
+        .then(() => {
+          if (ctrl !== abort || closed || ended) return;
+          reconnectTimer = setTimeout(startStream, 500); // closed by the server: resume from the last offset
+        })
+        .catch((e) => {
+          if (ctrl !== abort || closed || ended || e?.name === "AbortError")
+            return;
+          const code = e?.status;
+          streamFails += 1;
+          if (code === 403 || code === 404) streamFails = 2;
+          if (streamFails >= 2) {
+            // the stream does not work here (proxy buffering, old server): the old polling route
+            mode.value = "poll";
+            autoRefresh.value = true;
+            poll();
+            return;
+          }
+          reconnectTimer = setTimeout(startStream, 1500);
+        });
+    }
 
     function scrollToEnd() {
       nextTick(() => {
@@ -224,17 +398,23 @@ export default {
       if (d.eof) {
         state.value = "finished";
         autoRefresh.value = false;
+        prog.value = null;
         stop();
         return;
       }
       if (!TERMINAL.includes(d.status)) {
         state.value = "live";
+        if (mode.value === "stream" && props.stream) {
+          setProgress(d.progress);
+          startStream(); // the stream continues from the offset just read; no timer
+          return;
+        }
       } else if (burst < 100) {
         // finished, but more of the tail is waiting (large log): fetch it now
         timer = setTimeout(() => poll(burst + 1), 0);
         return;
       }
-      if (Date.now() - startedAt > MAX_LIVE_MS) {
+      if (mode.value === "poll" && Date.now() - startedAt > MAX_LIVE_MS) {
         stop("Live updates stopped after 60 minutes");
         return;
       }
@@ -244,15 +424,19 @@ export default {
     function refresh() {
       if (!props.fetcher || busy.value) return;
       errors = 0;
+      streamFails = 0;
+      stopStream(); // a stream restarts from the offset held now
       if (state.value === "stopped") state.value = "";
       startedAt = Date.now();
       poll();
     }
     watch(autoRefresh, (on) => {
+      if (mode.value === "stream") return;
       if (!on) clearTimer();
       else refresh();
     });
     function onVisibility() {
+      if (mode.value === "stream") return;
       if (isHidden()) clearTimer();
       else if (autoRefresh.value && !busy.value && !timer) refresh();
     }
@@ -268,6 +452,7 @@ export default {
     });
     onBeforeUnmount(() => {
       closed = true;
+      stopStream();
       stop();
       document.removeEventListener("visibilitychange", onVisibility);
       if (ticker) clearInterval(ticker);
@@ -310,6 +495,13 @@ export default {
       stick,
       autoRefresh,
       busy,
+      mode,
+      prog,
+      showProgress,
+      ageLine,
+      speedText,
+      etaLine,
+      humanBytes,
       updatedText,
       refresh,
       onScroll,
