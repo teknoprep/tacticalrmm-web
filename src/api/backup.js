@@ -160,3 +160,82 @@ export async function cancelBackupRestore(id) {
   const { data } = await axios.post(`${baseUrl}/restores/${id}/cancel/`);
   return data;
 }
+
+// restore validation (temporary Proxmox VMs)
+const vUrl = `${baseUrl}/validation`;
+
+function saveOrCreate(path, payload) {
+  return payload.id
+    ? axios.patch(`${vUrl}/${path}/${payload.id}/`, payload)
+    : axios.post(`${vUrl}/${path}/`, payload);
+}
+
+export async function fetchValidationHosts(params = {}) {
+  const { data } = await axios.get(`${vUrl}/hosts/`, { params });
+  return data;
+}
+
+export async function saveValidationHost(payload) {
+  const { data } = await saveOrCreate("hosts", payload);
+  return data;
+}
+
+export async function deleteValidationHost(id) {
+  const { data } = await axios.delete(`${vUrl}/hosts/${id}/`);
+  return data;
+}
+
+export async function fetchValidationTemplates(params = {}) {
+  const { data } = await axios.get(`${vUrl}/templates/`, { params });
+  return data;
+}
+
+export async function saveValidationTemplate(payload) {
+  const { data } = await saveOrCreate("templates", payload);
+  return data;
+}
+
+export async function deleteValidationTemplate(id) {
+  const { data } = await axios.delete(`${vUrl}/templates/${id}/`);
+  return data;
+}
+
+export async function fetchValidationSchedules(params = {}) {
+  const { data } = await axios.get(`${vUrl}/schedules/`, { params });
+  return data;
+}
+
+export async function saveValidationSchedule(payload) {
+  const { data } = await saveOrCreate("schedules", payload);
+  return data;
+}
+
+export async function deleteValidationSchedule(id) {
+  const { data } = await axios.delete(`${vUrl}/schedules/${id}/`);
+  return data;
+}
+
+export async function runValidationNow(id) {
+  const { data } = await axios.post(`${vUrl}/schedules/${id}/run/`);
+  return data;
+}
+
+export async function fetchValidationRuns(params = {}) {
+  const { data } = await axios.get(`${vUrl}/runs/`, { params });
+  return data;
+}
+
+export async function fetchValidationRun(id) {
+  const { data } = await axios.get(`${vUrl}/runs/${id}/`);
+  return data;
+}
+
+export async function fetchValidationRunLog(id) {
+  const { data } = await axios.get(`${vUrl}/runs/${id}/log/`);
+  return data;
+}
+
+export async function cancelValidationRun(id) {
+  const { data } = await axios.post(`${vUrl}/runs/${id}/cancel/`);
+  return data;
+}

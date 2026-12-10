@@ -32,6 +32,7 @@
         icon="settings_backup_restore"
         label="Restore Jobs"
       />
+      <q-tab name="validation" icon="verified" label="Restore Validation" />
       <q-tab name="reports" icon="assessment" label="Reports" />
     </q-tabs>
     <q-separator />
@@ -67,6 +68,9 @@
       <q-tab-panel name="restores" class="q-pa-none">
         <BackupRestores :client="client" :search="search" />
       </q-tab-panel>
+      <q-tab-panel name="validation" class="q-pa-none">
+        <BackupValidations :client="client" :search="search" />
+      </q-tab-panel>
       <q-tab-panel name="reports" class="q-pa-none">
         <BackupReports :client="client" :site="site" :search="search" />
       </q-tab-panel>
@@ -82,6 +86,7 @@ import BackupLocations from "@/components/backup/BackupLocations.vue";
 import BackupRuns from "@/components/backup/BackupRuns.vue";
 import BackupRestores from "@/components/backup/BackupRestores.vue";
 import BackupReports from "@/components/backup/BackupReports.vue";
+import BackupValidations from "@/components/backup/BackupValidations.vue";
 
 export default {
   name: "BackupTable",
@@ -92,6 +97,7 @@ export default {
     BackupRuns,
     BackupRestores,
     BackupReports,
+    BackupValidations,
   },
   props: {
     client: { type: [String, Number], default: null },
