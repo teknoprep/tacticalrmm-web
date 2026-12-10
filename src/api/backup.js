@@ -262,6 +262,28 @@ export async function deleteValidationHost(id) {
   return data;
 }
 
+// AI validation templates (advisory AI judgement of the restored VM)
+export async function fetchAiTemplates(params = {}) {
+  const { data } = await axios.get(`${vUrl}/ai-templates/`, { params });
+  return data;
+}
+
+export async function saveAiTemplate(payload) {
+  const { data } = await saveOrCreate("ai-templates", payload);
+  return data;
+}
+
+export async function deleteAiTemplate(id) {
+  const { data } = await axios.delete(`${vUrl}/ai-templates/${id}/`);
+  return data;
+}
+
+// queue the AI evaluation of a finished run again (picked up by the scheduler tick)
+export async function rerunValidationAi(id) {
+  const { data } = await axios.post(`${vUrl}/runs/${id}/ai/`);
+  return data;
+}
+
 export async function fetchValidationTemplates(params = {}) {
   const { data } = await axios.get(`${vUrl}/templates/`, { params });
   return data;

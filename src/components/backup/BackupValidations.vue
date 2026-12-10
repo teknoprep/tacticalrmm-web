@@ -52,6 +52,19 @@
             Proxmox host</q-tooltip
           >
         </q-btn>
+        <q-btn
+          dense
+          flat
+          no-caps
+          icon="psychology"
+          label="AI templates"
+          @click="openAiTemplates"
+        >
+          <q-tooltip
+            >Reusable AI instructions that judge the restored VM (advisory,
+            never decides pass or fail)</q-tooltip
+          >
+        </q-btn>
         <q-space />
         <span class="text-caption bk-muted"
           >Each run restores a snapshot into a temporary VM and checks it.</span
@@ -164,6 +177,24 @@
               >
             </q-td>
           </template>
+          <template v-slot:body-cell-ai="props">
+            <q-td :props="props">
+              <q-chip
+                v-if="props.row.ai_status"
+                dense
+                square
+                :color="aiColor(props.row.ai_status)"
+                text-color="white"
+                :label="props.row.ai_status"
+              >
+                <q-tooltip
+                  >AI: {{ props.row.ai_template_name }} — advisory, not part of
+                  the verdict</q-tooltip
+                >
+              </q-chip>
+              <span v-else class="bk-muted">—</span>
+            </q-td>
+          </template>
           <template v-slot:body-cell-snapshot="props">
             <q-td :props="props"
               ><code>{{ (props.row.snapshot_id || "").slice(0, 8) }}</code>
@@ -246,6 +277,7 @@ import BackupValidationForm from "@/components/backup/BackupValidationForm.vue";
 import BackupValidationRunDialog from "@/components/backup/BackupValidationRunDialog.vue";
 import BackupValidationHosts from "@/components/backup/BackupValidationHosts.vue";
 import BackupIsolationRules from "@/components/backup/BackupIsolationRules.vue";
+import BackupAiTemplates from "@/components/backup/BackupAiTemplates.vue";
 
 const ACTIVE = ["pending", "dispatched", "running"];
 const COLORS = {
@@ -256,6 +288,16 @@ const COLORS = {
   warn: "orange-9",
   error: "negative",
   cancelled: "grey-7",
+};
+// the AI result is advisory: shown next to the verdict, never merged into it
+const AI_COLORS = {
+  skipped: "grey-7",
+  pending: "grey-7",
+  running: "orange-9",
+  pass: "positive",
+  warn: "orange-9",
+  fail: "negative",
+  error: "negative",
 };
 const col = (name, label, extra = {}) => ({
   name,
@@ -301,6 +343,7 @@ export default {
       runColumns: [
         col("status", "Status", { sortable: true }),
         col("verdict", "Verdict", { sortable: true }),
+        col("ai", "AI", { field: "ai_status", sortable: true }),
         col("source_host", "Source host", { sortable: true }),
         col("snapshot", "Snapshot"),
         col("isolation", "Isolation"),
@@ -328,6 +371,7 @@ export default {
         "verdict",
         "vm_name",
         "schedule_name",
+        "ai_status",
       ]);
     },
   },
@@ -341,7 +385,14 @@ export default {
     this.loadSchedules();
     this.loadRuns();
     this.timer = setInterval(() => {
-      if (this.runs.some((r) => ACTIVE.includes(r.status))) this.loadRuns(true);
+      if (
+        this.runs.some(
+          (r) =>
+            ACTIVE.includes(r.status) ||
+            ["pending", "running"].includes(r.ai_status),
+        )
+      )
+        this.loadRuns(true);
     }, 5000);
   },
   beforeUnmount() {
@@ -350,6 +401,7 @@ export default {
   methods: {
     rowDblClickTarget,
     statusColor: (s) => COLORS[s] || "grey-7",
+    aiColor: (s) => AI_COLORS[s] || "grey-7",
     verdictColor: (v) =>
       v === "pass" ? "positive" : v === "fail" ? "negative" : "grey-7",
     verdictLabel: (v) =>
@@ -404,6 +456,9 @@ export default {
     },
     openRules() {
       this.$q.dialog({ component: BackupIsolationRules });
+    },
+    openAiTemplates() {
+      this.$q.dialog({ component: BackupAiTemplates });
     },
     scheduleIso(s) {
       if (s.isolation_mode === "rule")

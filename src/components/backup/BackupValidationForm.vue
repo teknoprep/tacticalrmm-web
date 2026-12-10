@@ -129,6 +129,30 @@
               This rule is disabled; runs will be refused.
             </div>
           </div>
+          <q-select
+            outlined
+            stack-label
+            dense
+            clearable
+            v-model="state.ai_template"
+            :options="aiOptions"
+            emit-value
+            map-options
+            label="AI validation"
+            hint="None, or an AI template that judges the restored VM. Advisory: it never decides pass or fail."
+            hide-bottom-space
+          />
+          <div v-if="state.ai_template" class="q-mb-xs">
+            <q-checkbox
+              v-model="state.ai_required"
+              label="Require AI pass to count as healthy"
+            />
+            <div class="text-caption bk-muted">
+              If the AI does not answer "pass" the run is shown as a
+              <b>warning</b>, not a failure. The pass/fail verdict still comes
+              only from the required checks.
+            </div>
+          </div>
           <q-input
             outlined
             stack-label
@@ -257,6 +281,7 @@ import {
   fetchValidationHosts,
   fetchValidationTemplates,
   fetchIsolationRules,
+  fetchAiTemplates,
   saveValidationSchedule,
 } from "@/api/backup";
 import { fetchClients } from "@/api/clients";
@@ -292,6 +317,8 @@ export default {
       enabled: s.enabled === undefined ? true : s.enabled,
       isolation_mode: s.isolation_mode || "rule",
       isolation_rule: s.isolation_rule ?? null,
+      ai_template: s.ai_template ?? null,
+      ai_required: s.ai_required ?? false,
     });
     const pathsText = ref((s.paths || []).join("\n"));
     const dbText = ref(s.db_checks?.length ? JSON.stringify(s.db_checks) : "");
@@ -304,6 +331,7 @@ export default {
     const templates = ref([]);
     const vhost = ref(null);
     const rules = ref([]);
+    const aiTemplates = ref([]);
 
     const clientOptions = computed(() => [
       { label: "Global (all clients)", value: null },
@@ -373,6 +401,26 @@ export default {
           value: r.id,
         })),
     );
+    // a template is usable by a schedule of its own client; a global one by every one
+    const aiOptions = computed(() =>
+      aiTemplates.value
+        .filter(
+          (t) =>
+            (t.enabled || t.id === state.value.ai_template) &&
+            (!t.client ||
+              (state.value.client && t.client === state.value.client)),
+        )
+        .map((t) => ({
+          label: `${t.name}${t.client ? ` — ${t.client_name}` : " (global)"}`,
+          value: t.id,
+        })),
+    );
+    watch(
+      () => state.value.ai_template,
+      (t) => {
+        if (!t) state.value.ai_required = false;
+      },
+    );
     const selectedRule = computed(() =>
       rules.value.find((r) => r.id === state.value.isolation_rule),
     );
@@ -396,6 +444,7 @@ export default {
           vhosts.value,
           templates.value,
           rules.value,
+          aiTemplates.value,
         ] = await Promise.all([
           fetchClients().then((r) => r || []),
           fetchBackupHosts({ all: 1 }),
@@ -403,6 +452,7 @@ export default {
           fetchValidationHosts(),
           fetchValidationTemplates(),
           fetchIsolationRules(),
+          fetchAiTemplates(),
         ]);
         if (!s.id && state.value.isolation_mode === "rule") {
           const d = rules.value.find(
@@ -474,6 +524,8 @@ export default {
             state.value.isolation_mode === "rule"
               ? state.value.isolation_rule
               : null,
+          ai_template: state.value.ai_template || null,
+          ai_required: !!state.value.ai_template && !!state.value.ai_required,
         };
         await saveValidationSchedule(payload);
         $q.notify({ type: "positive", message: `${payload.name} saved` });
@@ -501,6 +553,7 @@ export default {
       isolationOptions,
       isolationHint,
       ruleOptions,
+      aiOptions,
       selectedRule,
       filterAgents,
       req,

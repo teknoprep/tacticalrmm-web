@@ -19,6 +19,7 @@
         class="bk-muted"
       >
         <q-tab name="checks" label="Checks" />
+        <q-tab v-if="run && run.ai_status" name="ai" label="AI findings" />
         <q-tab name="log" label="Log" />
       </q-tabs>
       <q-separator />
@@ -38,6 +39,20 @@
               {{ summary.total }} required checks passed</span
             >
           </div>
+          <q-banner
+            v-if="aiDowngraded"
+            dense
+            rounded
+            class="q-mb-sm bg-orange-2 text-black"
+          >
+            <template v-slot:avatar
+              ><q-icon name="warning" color="orange-9"
+            /></template>
+            Shown as a <b>warning</b> because this schedule requires the AI to
+            pass and it answered <b>{{ run.ai_status }}</b
+            >. The verdict above is unchanged: it comes only from the required
+            checks.
+          </q-banner>
           <div v-if="run.mode !== 'sweep'" class="q-mb-sm">
             <div class="text-subtitle2">Isolation</div>
             <q-chip
@@ -151,6 +166,94 @@
             <pre class="bk-pre q-ma-none">{{ evidenceJson }}</pre>
           </q-expansion-item>
         </div>
+        <div v-if="tab === 'ai' && run">
+          <q-card flat bordered>
+            <q-card-section>
+              <div class="row items-center q-gutter-sm">
+                <div class="text-subtitle2">AI findings</div>
+                <q-chip
+                  dense
+                  square
+                  :color="aiColor(run.ai_status)"
+                  text-color="white"
+                  :label="run.ai_status"
+                />
+                <span class="text-caption bk-muted"
+                  >Template: {{ run.ai_template_name || "—" }}</span
+                >
+                <q-space />
+                <q-btn
+                  dense
+                  flat
+                  no-caps
+                  icon="refresh"
+                  label="Re-run AI"
+                  color="primary"
+                  :disable="aiBusy || !canRerun"
+                  :loading="rerunning"
+                  @click="rerun"
+                >
+                  <q-tooltip
+                    >Evaluate the same evidence again with the template's
+                    current prompt (e.g. after editing it). The verdict is not
+                    recomputed.</q-tooltip
+                  >
+                </q-btn>
+              </div>
+              <div class="text-caption bk-muted q-mb-sm">
+                Advisory only. The AI cannot change the verdict ({{
+                  summary.verdict
+                }}) above; the verdict comes from the required checks.
+                <span v-if="run.ai_required"
+                  >This schedule requires an AI pass for a healthy run: any
+                  other answer shows the run as a warning.</span
+                >
+              </div>
+              <div v-if="aiBusy" class="text-body2">
+                <q-spinner size="sm" class="q-mr-sm" />The AI evaluation is
+                {{ run.ai_status }}…
+              </div>
+              <div
+                v-else-if="run.ai_findings"
+                class="bk-wrap"
+                style="max-width: none"
+              >
+                {{ run.ai_findings }}
+              </div>
+              <div v-else class="text-caption bk-muted">No findings yet.</div>
+              <div v-if="concerns.length" class="q-mt-sm">
+                <div class="text-weight-medium">Concerns</div>
+                <ul class="q-my-xs">
+                  <li v-for="(c, i) in concerns" :key="i">{{ c }}</li>
+                </ul>
+              </div>
+              <div v-if="aiModel" class="text-caption bk-muted q-mt-xs">
+                Model: {{ aiModel }}
+              </div>
+            </q-card-section>
+          </q-card>
+          <div class="text-subtitle2 q-mt-md">
+            Probe evidence (read-only commands run inside the test VM)
+          </div>
+          <div v-if="!probes.length" class="text-caption bk-muted">
+            No probe output was captured for this run.
+          </div>
+          <q-expansion-item
+            v-for="p in probes"
+            :key="p.id"
+            dense
+            expand-separator
+            default-opened
+            :label="p.label || p.id"
+            :caption="`${p.id} — exit ${p.exit_code}${p.truncated ? ' — output truncated' : ''}`"
+          >
+            <BackupLogView
+              :text="p.output || ''"
+              empty="(no output)"
+              :filename="`validation-run-${runId}-${p.id}`"
+            />
+          </q-expansion-item>
+        </div>
         <BackupLogView
           v-if="tab === 'log'"
           :fetcher="logFetcher"
@@ -163,9 +266,13 @@
 </template>
 
 <script>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { useDialogPluginComponent, useQuasar, copyToClipboard } from "quasar";
-import { fetchValidationRun, fetchValidationRunLog } from "@/api/backup";
+import {
+  fetchValidationRun,
+  fetchValidationRunLog,
+  rerunValidationAi,
+} from "@/api/backup";
 import BackupLogView from "@/components/backup/BackupLogView.vue";
 
 const REQUIRED = [
@@ -185,6 +292,15 @@ const STATUS_COLORS = {
   fail: "negative",
   error: "negative",
   skip: "grey-7",
+};
+const AI_COLORS = {
+  skipped: "grey-7",
+  pending: "grey-7",
+  running: "orange-9",
+  pass: "positive",
+  warn: "orange-9",
+  fail: "negative",
+  error: "negative",
 };
 const col = (name, label, extra = {}) => ({
   name,
@@ -257,15 +373,59 @@ export default {
       JSON.stringify(run.value?.evidence || {}, null, 2),
     );
 
-    onMounted(async () => {
+    const aiBusy = computed(() =>
+      ["pending", "running"].includes(run.value?.ai_status),
+    );
+    const aiDowngraded = computed(
+      () =>
+        run.value?.status === "warn" &&
+        !!run.value?.evidence?.ai_downgraded &&
+        run.value?.ai_status !== "pass",
+    );
+    const concerns = computed(() => run.value?.ai_raw?.concerns || []);
+    const aiModel = computed(() => run.value?.ai_raw?.model || "");
+    const probes = computed(() =>
+      Array.isArray(run.value?.evidence?.probes)
+        ? run.value.evidence.probes
+        : [],
+    );
+    const canRerun = computed(
+      () =>
+        !!run.value &&
+        ["ok", "warn", "error"].includes(run.value.status) &&
+        run.value.mode === "validate",
+    );
+    const rerunning = ref(false);
+
+    async function load(quiet = false) {
       try {
         run.value = await fetchValidationRun(props.runId);
       } catch (e) {
         /* interceptor notifies */
       } finally {
-        loading.value = false;
+        if (!quiet) loading.value = false;
       }
-    });
+    }
+    async function rerun() {
+      rerunning.value = true;
+      try {
+        run.value = await rerunValidationAi(props.runId);
+        $q.notify({
+          type: "positive",
+          message: "AI evaluation queued; it starts on the next scheduler tick",
+        });
+      } catch (e) {
+        /* interceptor notifies */
+      } finally {
+        rerunning.value = false;
+      }
+    }
+    // while the AI works the dialog follows it
+    const timer = setInterval(() => {
+      if (aiBusy.value) load(true);
+    }, 5000);
+    onBeforeUnmount(() => clearInterval(timer));
+    onMounted(() => load());
 
     const text = (v) =>
       v === null || v === undefined
@@ -296,6 +456,15 @@ export default {
       modeLabel,
       verdictColor,
       evidenceJson,
+      aiBusy,
+      aiDowngraded,
+      concerns,
+      aiModel,
+      probes,
+      canRerun,
+      rerunning,
+      rerun,
+      aiColor: (s) => AI_COLORS[s] || "grey-7",
       text,
       copy,
       checkColor: (s) => STATUS_COLORS[s] || "grey-7",
