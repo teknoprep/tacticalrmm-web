@@ -140,7 +140,7 @@
     <pre
       ref="bodyEl"
       class="q-ma-none bk-logbody"
-      :style="{ whiteSpace: wrap ? 'pre-wrap' : 'pre' }"
+      :class="wrap ? 'bk-wrap' : 'bk-nowrap'"
       @scroll="onScroll"
       >{{ shown || empty }}</pre
     >
@@ -184,7 +184,21 @@ export default {
   emits: ["update", "loaded"],
   setup(props, { emit }) {
     const $q = useQuasar();
-    const wrap = ref(false);
+    const WRAP_KEY = "backupLogWrap";
+    let savedWrap = true; // default ON when nothing is stored
+    try {
+      savedWrap = window.localStorage.getItem(WRAP_KEY) !== "0";
+    } catch (e) {
+      // storage denied: keep the default
+    }
+    const wrap = ref(savedWrap);
+    watch(wrap, (v) => {
+      try {
+        window.localStorage.setItem(WRAP_KEY, v ? "1" : "0");
+      } catch (e) {
+        // storage denied: the choice only lasts for this view
+      }
+    });
     const bodyEl = ref(null);
     const live = ref("");
     const offset = ref(0);
@@ -519,9 +533,20 @@ export default {
 .bk-logbody
   font-family: monospace
   font-size: 12px
-  overflow: auto
-  max-height: calc(85vh - 150px)
+  flex: 1 1 auto
+  min-height: 0
+  max-height: calc(85vh - 200px)
+  overflow-y: auto
+  overflow-x: auto
+  overscroll-behavior: contain
+  -webkit-overflow-scrolling: touch
   user-select: text
+.bk-wrap
+  white-space: pre-wrap
+  word-break: break-word
+  overflow-x: hidden
+.bk-nowrap
+  white-space: pre
 .bk-live .q-icon
   animation: bk-pulse 1.2s ease-in-out infinite
 @keyframes bk-pulse
