@@ -84,7 +84,7 @@
         </q-td>
       </template>
       <template v-slot:body-cell-actions="props">
-        <q-td :props="props" auto-width>
+        <q-td :props="props" auto-width class="bk-actions">
           <q-btn dense flat size="sm" icon="edit" @click="edit(props.row)"
             ><q-tooltip>Edit</q-tooltip></q-btn
           >
