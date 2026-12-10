@@ -25,8 +25,14 @@
           :loading="hostsLoading"
           @update:model-value="loadSnapshots"
         />
-        <div class="text-caption bk-muted q-mt-xs">
-          Hosts of this location's client (GET hosts/).
+        <div v-if="hostsNote" class="text-caption text-warning q-mt-xs">
+          {{ hostsNote }}
+        </div>
+        <div v-else class="text-caption bk-muted q-mt-xs">
+          Only hosts that have a backup in this location.
+        </div>
+        <div v-if="!hostsLoading && !hosts.length" class="text-caption q-mt-xs">
+          No backups found yet.
         </div>
       </q-card-section>
 
@@ -113,6 +119,7 @@ import {
   browseBackupStorage,
   fetchBackupBrowse,
   fetchBackupHosts,
+  fetchBackupStorageHosts,
 } from "@/api/backup";
 import { humanBytes } from "@/components/backup/backupFormat";
 import BackupRestoreForm from "@/components/backup/BackupRestoreForm.vue";
@@ -126,6 +133,7 @@ export default {
     storageId: { type: Number, required: true },
     storageName: { type: String, default: "" },
     client: { type: [Number, String], default: null },
+    agentId: { type: String, default: "" },
   },
   emits: [...useDialogPluginComponent.emits],
   setup(props) {
@@ -135,6 +143,7 @@ export default {
     const hosts = ref([]);
     const hostsLoading = ref(false);
     const host = ref(null);
+    const hostsNote = ref("");
     const snapshots = ref([]);
     const snapshot = ref({});
     const nodes = ref([]);
@@ -271,14 +280,26 @@ export default {
     onMounted(async () => {
       hostsLoading.value = true;
       try {
-        const rows = await fetchBackupHosts(
-          props.client ? { client: props.client } : {},
-        );
-        hosts.value = rows;
+        hosts.value = await fetchBackupStorageHosts(props.storageId);
       } catch (e) {
-        hosts.value = [];
+        try {
+          hosts.value = await fetchBackupHosts(
+            props.client ? { client: props.client } : {},
+          );
+          hostsNote.value =
+            "Could not load the list of hosts with backups; showing all hosts instead.";
+        } catch (e2) {
+          hosts.value = [];
+        }
       } finally {
         hostsLoading.value = false;
+      }
+      if (props.agentId) {
+        const h = hosts.value.find((x) => x.agent_id === props.agentId);
+        if (h) {
+          host.value = h;
+          loadSnapshots();
+        }
       }
     });
 
@@ -289,6 +310,7 @@ export default {
       hosts,
       hostsLoading,
       host,
+      hostsNote,
       snapshots,
       snapshot,
       nodes,

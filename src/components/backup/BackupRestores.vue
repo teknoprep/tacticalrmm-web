@@ -4,9 +4,18 @@
       <q-btn dense flat icon="refresh" @click="load"
         ><q-tooltip>Refresh</q-tooltip></q-btn
       >
+      <q-btn
+        dense
+        no-caps
+        color="primary"
+        icon="add"
+        label="New restore"
+        :loading="starting"
+        @click="newRestore"
+      />
       <q-space />
       <span class="text-caption bk-muted"
-        >Restores requested from Backup Locations → Browse backups.</span
+        >Pick a location, host and snapshot to restore from.</span
       >
     </div>
     <div style="overflow-x: auto">
@@ -94,7 +103,13 @@
 </template>
 
 <script>
-import { fetchBackupRestores, cancelBackupRestore } from "@/api/backup";
+import {
+  fetchBackupRestores,
+  cancelBackupRestore,
+  fetchBackupStorage,
+  fetchBackupStorageHosts,
+} from "@/api/backup";
+import BackupBrowseDialog from "@/components/backup/BackupBrowseDialog.vue";
 import { humanBytes } from "@/components/backup/backupFormat";
 import BackupRestoreLogDialog from "@/components/backup/BackupRestoreLogDialog.vue";
 
@@ -125,6 +140,7 @@ export default {
   data() {
     return {
       loading: false,
+      starting: false,
       rows: [],
       timer: null,
       columns: [
@@ -184,6 +200,66 @@ export default {
       } finally {
         this.loading = false;
       }
+    },
+    async newRestore() {
+      this.starting = true;
+      const withHosts = [];
+      try {
+        const storages = (
+          await fetchBackupStorage(this.client ? { client: this.client } : {})
+        ).filter((s) => s.enabled);
+        const counts = await Promise.all(
+          storages.map((s) =>
+            fetchBackupStorageHosts(s.id).then(
+              (h) => h.length,
+              () => 0,
+            ),
+          ),
+        );
+        storages.forEach((s, i) => {
+          if (counts[i]) withHosts.push({ ...s, hostCount: counts[i] });
+        });
+      } catch (e) {
+        /* interceptor notifies */
+      } finally {
+        this.starting = false;
+      }
+      if (!withHosts.length) {
+        this.$q.dialog({
+          title: "New restore",
+          message: "No backups found yet",
+        });
+        return;
+      }
+      if (withHosts.length === 1) return this.openBrowse(withHosts[0]);
+      this.$q
+        .dialog({
+          title: "New restore",
+          message: "Restore from which backup location?",
+          options: {
+            type: "radio",
+            model: withHosts[0].id,
+            items: withHosts.map((s) => ({
+              label: `${s.name} (${s.hostCount} host${s.hostCount === 1 ? "" : "s"})`,
+              value: s.id,
+            })),
+          },
+          cancel: true,
+          persistent: true,
+        })
+        .onOk((id) => this.openBrowse(withHosts.find((s) => s.id === id)));
+    },
+    openBrowse(storage) {
+      this.$q
+        .dialog({
+          component: BackupBrowseDialog,
+          componentProps: {
+            storageId: storage.id,
+            storageName: storage.name,
+            client: storage.client,
+          },
+        })
+        .onDismiss(() => this.load());
     },
     showLog(row) {
       this.$q.dialog({

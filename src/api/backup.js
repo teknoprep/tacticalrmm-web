@@ -131,6 +131,11 @@ export async function browseBackupStorage(storageId, payload) {
   return data;
 }
 
+export async function fetchBackupStorageHosts(storageId) {
+  const { data } = await axios.get(`${baseUrl}/storage/${storageId}/hosts/`);
+  return data;
+}
+
 export async function fetchBackupBrowse(id, params = {}) {
   const { data } = await axios.get(`${baseUrl}/browse/${id}/`, { params });
   return data;

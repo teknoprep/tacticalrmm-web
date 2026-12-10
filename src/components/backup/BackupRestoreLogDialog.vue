@@ -1,6 +1,9 @@
 <template>
   <q-dialog ref="dialogRef" @hide="onDialogHide">
-    <q-card class="q-dialog-plugin" style="width: 900px; max-width: 95vw">
+    <q-card
+      class="q-dialog-plugin"
+      style="width: 95vw; max-width: 1600px; max-height: 85vh"
+    >
       <q-bar>
         Restore log — #{{ restoreId }}
         <q-space />
@@ -8,17 +11,11 @@
       </q-bar>
       <q-card-section>
         <q-inner-loading :showing="loading" />
-        <pre
-          class="q-ma-none"
-          style="
-            white-space: pre-wrap;
-            font-family: monospace;
-            font-size: 12px;
-            max-height: 65vh;
-            overflow: auto;
-          "
-          >{{ log || (loading ? "" : "No log yet.") }}</pre
-        >
+        <BackupLogView
+          :text="log"
+          :empty="loading ? '' : 'No log yet.'"
+          :filename="`restore-${restoreId}`"
+        />
       </q-card-section>
     </q-card>
   </q-dialog>
@@ -28,9 +25,11 @@
 import { ref, onMounted } from "vue";
 import { useDialogPluginComponent } from "quasar";
 import { fetchBackupRestoreLog } from "@/api/backup";
+import BackupLogView from "@/components/backup/BackupLogView.vue";
 
 export default {
   name: "BackupRestoreLogDialog",
+  components: { BackupLogView },
   props: { restoreId: { type: Number, required: true } },
   emits: [...useDialogPluginComponent.emits],
   setup(props) {

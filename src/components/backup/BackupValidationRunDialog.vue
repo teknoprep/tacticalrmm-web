@@ -1,6 +1,9 @@
 <template>
   <q-dialog ref="dialogRef" @hide="onDialogHide">
-    <q-card class="q-dialog-plugin" style="width: 1000px; max-width: 95vw">
+    <q-card
+      class="q-dialog-plugin"
+      style="width: 95vw; max-width: 1600px; max-height: 85vh"
+    >
       <q-bar>
         Restore validation — run #{{ runId }}
         <q-space />
@@ -19,7 +22,7 @@
         <q-tab name="log" label="Log" />
       </q-tabs>
       <q-separator />
-      <q-card-section style="max-height: 70vh; overflow: auto">
+      <q-card-section style="max-height: calc(85vh - 90px); overflow: auto">
         <q-inner-loading :showing="loading" />
         <div v-if="tab === 'checks' && run">
           <div class="q-mb-sm">
@@ -103,9 +106,12 @@
             <pre class="bk-pre q-ma-none">{{ evidenceJson }}</pre>
           </q-expansion-item>
         </div>
-        <pre v-if="tab === 'log'" class="bk-pre q-ma-none">{{
-          log || (loading ? "" : "No log yet.")
-        }}</pre>
+        <BackupLogView
+          v-if="tab === 'log'"
+          :text="log"
+          :empty="loading ? '' : 'No log yet.'"
+          :filename="`validation-run-${runId}`"
+        />
       </q-card-section>
     </q-card>
   </q-dialog>
@@ -115,6 +121,7 @@
 import { ref, computed, onMounted } from "vue";
 import { useDialogPluginComponent, useQuasar, copyToClipboard } from "quasar";
 import { fetchValidationRun, fetchValidationRunLog } from "@/api/backup";
+import BackupLogView from "@/components/backup/BackupLogView.vue";
 
 const REQUIRED = [
   "vm_created",
@@ -142,6 +149,7 @@ const col = (name, label, extra = {}) => ({
 
 export default {
   name: "BackupValidationRunDialog",
+  components: { BackupLogView },
   props: {
     runId: { type: Number, required: true },
     initialTab: { type: String, default: "checks" },
