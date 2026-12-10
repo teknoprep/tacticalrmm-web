@@ -130,30 +130,48 @@
               "
             />
           </div>
-          <div
-            v-if="state.os_target !== 'windows'"
-            class="bk-note"
-            data-test="systemstate-note"
-          >
-            System state only runs on Windows hosts; other hosts in this job
-            fall back to Files.
-          </div>
           <q-checkbox
-            v-if="
-              state.os_target === 'windows' &&
-              (state.backuptype === 'files' || state.backuptype === 'both')
-            "
             dense
             class="self-start"
+            data-test="include-systemstate"
             v-model="state.include_systemstate"
-            label="Include system state"
+            :disable="state.os_target === 'linux'"
+            label="Include system state (Windows only, additive)"
           />
-          <div v-if="state.backuptype === 'systemstate'" class="bk-note">
-            System state: a Windows Server Backup system-state copy is staged on
-            another local drive and uploaded. No file pass runs.
+          <div class="bk-muted" data-test="systemstate-help">
+            Captures registry, boot files, SYSVOL and AD DS state as a separate
+            small snapshot. Included automatically inside an image; tick it when
+            you need to restore AD or the registry into a rebuilt server without
+            replaying the whole disk.
+          </div>
+          <div
+            v-if="state.os_target === 'linux'"
+            class="bk-muted"
+            data-test="systemstate-linux"
+          >
+            Not available: this job targets Linux only, and system state only
+            exists on Windows.
+          </div>
+          <div
+            v-else-if="state.os_target === 'any'"
+            class="bk-muted"
+            data-test="systemstate-any"
+          >
+            Only the Windows hosts of this job act on it; Linux hosts log that
+            it was skipped.
+          </div>
+          <div
+            v-if="
+              ['image', 'both'].includes(state.backuptype) &&
+              state.os_target !== 'linux'
+            "
+            class="bk-muted"
+            data-test="systemstate-image"
+          >
+            System state is already inside the image, but a separate system
+            state snapshot is still useful for surgical restores.
           </div>
           <q-checkbox
-            v-if="state.backuptype !== 'systemstate'"
             dense
             class="self-start"
             v-model="state.all_drives"
@@ -164,10 +182,7 @@
             is backed up (never devices, /proc, /sys, /run, /tmp, network or
             removable drives).
           </div>
-          <div
-            v-if="state.backuptype !== 'systemstate'"
-            class="row q-col-gutter-x-sm"
-          >
+          <div class="row q-col-gutter-x-sm">
             <div
               class="bk-stack"
               :class="state.os_target === 'linux' ? 'col-12' : 'col-6'"
@@ -486,8 +501,13 @@ export default {
       keep_monthly: j.keep_monthly ?? 12,
       enabled: j.enabled === undefined ? true : j.enabled,
       include_docker_config: !!j.include_docker_config,
-      backuptype: j.backuptype || "files",
-      include_systemstate: !!j.include_systemstate,
+      // a legacy "systemstate" type is files + the checkbox (the server migrated it already)
+      backuptype:
+        !j.backuptype || j.backuptype === "systemstate"
+          ? "files"
+          : j.backuptype,
+      include_systemstate:
+        !!j.include_systemstate || j.backuptype === "systemstate",
       all_drives: !!j.all_drives,
       consistency: j.consistency || "none",
       notify_mode: j.notify_mode || "none",
@@ -576,7 +596,6 @@ export default {
         { label: "Files", value: "files" },
         { label: "Image", value: "image" },
         { label: "Files and image", value: "both" },
-        { label: "System state (Windows)", value: "systemstate" },
       ];
       return o;
     });
@@ -614,15 +633,7 @@ export default {
     watch(
       () => state.value.os_target,
       (v) => {
-        if (v !== "windows") state.value.include_systemstate = false;
-      },
-    );
-    watch(
-      () => state.value.backuptype,
-      (v) => {
-        if (v === "systemstate") state.value.all_drives = false;
-        if (v !== "files" && v !== "both")
-          state.value.include_systemstate = false;
+        if (v === "linux") state.value.include_systemstate = false;
       },
     );
 

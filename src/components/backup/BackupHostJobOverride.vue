@@ -58,16 +58,20 @@
             label="Backup type"
           />
         </div>
-        <div v-if="os !== 'windows'" class="bk-note">
-          System state only runs on Windows hosts; other hosts in this job fall
-          back to Files.
+        <div
+          v-if="['image', 'both'].includes(shown('backuptype'))"
+          class="bk-muted"
+          data-test="systemstate-image"
+        >
+          System state is already inside the image, but a separate system state
+          snapshot is still useful for surgical restores.
         </div>
         <div v-if="!saved" class="bk-note text-orange-9">
           This host is not saved in the job yet — save the job to apply the
           override.
         </div>
 
-        <div v-if="os === 'windows'" class="bk-ov-row">
+        <div class="bk-ov-row">
           <q-toggle
             class="bk-ov-inherit"
             dense
@@ -79,11 +83,25 @@
             class="bk-ov-field"
             dense
             :class="{ 'bk-muted': inh.include_systemstate }"
-            :disable="inh.include_systemstate"
+            :disable="inh.include_systemstate || os !== 'windows'"
             :model-value="!!shown('include_systemstate')"
             @update:model-value="(v) => (own.include_systemstate = v)"
-            label="Include system state"
+            label="Include system state (Windows only, additive)"
           />
+        </div>
+        <div class="bk-muted" data-test="systemstate-help">
+          Captures registry, boot files, SYSVOL and AD DS state as a separate
+          small snapshot. Included automatically inside an image; tick it when
+          you need to restore AD or the registry into a rebuilt server without
+          replaying the whole disk.
+        </div>
+        <div
+          v-if="os !== 'windows'"
+          class="bk-muted"
+          data-test="systemstate-os"
+        >
+          Not available: this host is not a Windows host, so system state is
+          skipped here.
         </div>
 
         <div class="bk-ov-row">
@@ -371,7 +389,6 @@ export default {
         { label: "Files", value: "files" },
         { label: "Image", value: "image" },
         { label: "Files and image", value: "both" },
-        { label: "System state (Windows)", value: "systemstate" },
       ];
       return o;
     });

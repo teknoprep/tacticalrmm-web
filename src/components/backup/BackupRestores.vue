@@ -179,6 +179,7 @@ const KIND_LABELS = {
   image: "image",
   imagefiles: "files from image",
   server: "whole server",
+  systemstate: "system state",
 };
 const COLORS = {
   extracting: "blue-grey-6",

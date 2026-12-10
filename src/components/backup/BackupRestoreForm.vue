@@ -255,6 +255,63 @@
           </template>
         </template>
       </q-card-section>
+      <q-card-section
+        v-else-if="kind === 'systemstate'"
+        class="bk-form"
+        data-test="systemstate-restore"
+      >
+        <div class="text-caption bk-muted">
+          <template v-if="snapshotIsState">
+            System state snapshot {{ snapshot.short_id }} ({{ snapshot.time }}).
+          </template>
+          <template v-else>
+            Uses the newest system state snapshot of {{ host }} on this location
+            (the one you opened is not a system state snapshot).
+          </template>
+          Windows only. The snapshot's backup folder is restored into a local
+          staging folder on the target, then wbadmin recovers the system state
+          from it.
+        </div>
+        <q-select
+          v-model="ssTarget"
+          dense
+          outlined
+          :options="ssAgents"
+          option-label="host"
+          label="Restore onto this Windows agent"
+          :loading="agentsLoading"
+          hint="Its machine name must be the same as the backed-up server's"
+        />
+        <q-checkbox
+          v-model="authSysvol"
+          dense
+          data-test="authsysvol"
+          label="Authoritative SYSVOL restore (AD)"
+        />
+        <div class="bk-muted">
+          Marks the restored SYSVOL as authoritative so it replicates to the
+          other domain controllers. Leave it off unless you are recovering the
+          only good copy.
+        </div>
+        <q-banner dense class="bg-orange-2 text-black" data-test="ss-warning">
+          This restores the server's registry, Active Directory and SYSVOL state
+          from the backup, replacing the current state. It is disruptive and
+          cannot be undone. The server needs a reboot afterwards; RMM does not
+          reboot it automatically.
+        </q-banner>
+        <q-checkbox
+          v-model="ssAck"
+          dense
+          data-test="ss-ack"
+          label="I understand: registry, AD and SYSVOL are replaced and the server needs a reboot"
+        />
+        <q-input
+          v-model="confirm"
+          dense
+          outlined
+          :label="`Type the hostname (${ssTarget ? ssTarget.host : host}) to confirm`"
+        />
+      </q-card-section>
       <q-card-section v-else class="q-gutter-sm">
         <div class="text-caption bk-muted">
           Snapshot {{ snapshot.short_id }} ({{ snapshot.time }}) —
@@ -383,7 +440,18 @@ export default {
           ? "files from an image"
           : props.kind === "server"
             ? "whole server"
-            : "files",
+            : props.kind === "systemstate"
+              ? "system state"
+              : "files",
+    );
+
+    // ---- kind "systemstate": Windows only, typed confirmation + acknowledgement
+    const ssTarget = ref(null);
+    const ssAgents = ref([]);
+    const ssAck = ref(false);
+    const authSysvol = ref(false);
+    const snapshotIsState = computed(() =>
+      ((props.snapshot && props.snapshot.tags) || []).includes("systemstate"),
     );
 
     // ---- kind "server": where the whole server goes
@@ -599,6 +667,30 @@ export default {
       }
     }
     loadTargets();
+    async function loadSystemStateTargets() {
+      if (props.kind !== "systemstate") return;
+      agentsLoading.value = true;
+      try {
+        const all = await fetchBackupHosts({});
+        ssAgents.value = all.filter(
+          (h) =>
+            h.os === "windows" &&
+            (!props.clientName || h.client_name === props.clientName),
+        );
+        ssTarget.value =
+          ssAgents.value.find((h) => h.agent_id === props.agentId) ||
+          ssAgents.value[0] ||
+          null;
+      } catch (e) {
+        ssAgents.value = [];
+      } finally {
+        agentsLoading.value = false;
+      }
+    }
+    loadSystemStateTargets();
+    watch(ssTarget, () => {
+      confirm.value = "";
+    });
 
     const targetError = computed(() => {
       if (original.value) return "";
@@ -613,6 +705,12 @@ export default {
     });
     const valid = computed(() => {
       if (props.kind === "server") return serverValid.value;
+      if (props.kind === "systemstate")
+        return (
+          !!ssTarget.value &&
+          ssAck.value &&
+          confirm.value === ssTarget.value.host
+        );
       if (!props.paths.length && props.kind !== "image") return false;
       if (props.kind === "imagefiles")
         return !!targetAgent.value && !targetError.value;
@@ -639,6 +737,27 @@ export default {
           $q.notify({
             type: "positive",
             message: `Whole-server restore #${rs.id} requested`,
+          });
+          onDialogOK(rs);
+          return;
+        }
+        if (props.kind === "systemstate") {
+          const rs = await createBackupRestore({
+            backend: props.backend,
+            agent_id: props.agentId,
+            kind: "systemstate",
+            // empty = the newest snapshot tagged systemstate of this host
+            systemstate_snapshot_id: snapshotIsState.value
+              ? props.snapshot.id
+              : null,
+            target_agent_id: ssTarget.value.agent_id,
+            authoritative_sysvol: authSysvol.value,
+            confirm: confirm.value,
+            acknowledge_systemstate: ssAck.value,
+          });
+          $q.notify({
+            type: "positive",
+            message: `System state restore #${rs.id} requested. Reboot the server when it finishes.`,
           });
           onDialogOK(rs);
           return;
@@ -708,6 +827,11 @@ export default {
       instanceTypes,
       onTargetKind,
       onAccount,
+      ssTarget,
+      ssAgents,
+      ssAck,
+      authSysvol,
+      snapshotIsState,
     };
   },
 };

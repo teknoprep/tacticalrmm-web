@@ -53,6 +53,24 @@
             <div class="text-caption bk-muted">
               {{ osText(props.row.os_target) }}
             </div>
+            <div class="q-mt-xs">
+              <q-badge
+                color="grey-7"
+                :label="typeText(props.row.backuptype)"
+                class="q-mr-xs"
+              />
+              <q-badge
+                v-if="props.row.include_systemstate"
+                color="positive"
+                label="System state"
+                data-test="systemstate-chip"
+              >
+                <q-tooltip
+                  >Also takes a separate Windows system state snapshot (Windows
+                  hosts only)</q-tooltip
+                >
+              </q-badge>
+            </div>
           </q-td>
         </template>
         <template v-slot:body-cell-schedule="props">
@@ -241,6 +259,12 @@ export default {
     providerIcon,
     scheduleText,
     timeoutText,
+    typeText(t) {
+      return (
+        { files: "Files", image: "Image", both: "Files and image" }[t] ||
+        (t === "systemstate" ? "System state" : t)
+      );
+    },
     osText(o) {
       return (
         {

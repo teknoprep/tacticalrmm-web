@@ -132,6 +132,21 @@
       </q-card-section>
       <q-card-actions v-if="step === 3" align="right">
         <q-btn
+          v-if="host && host.os === 'windows'"
+          flat
+          no-caps
+          color="primary"
+          icon="settings_backup_restore"
+          label="Restore system state…"
+          data-test="restore-systemstate"
+          @click="restoreSystemState"
+        >
+          <q-tooltip
+            >Windows only: recover registry, AD and SYSVOL state with wbadmin
+            (needs a reboot afterwards)</q-tooltip
+          >
+        </q-btn>
+        <q-btn
           flat
           no-caps
           color="primary"
@@ -610,6 +625,21 @@ export default {
       });
     }
 
+    function restoreSystemState() {
+      $q.dialog({
+        component: BackupRestoreForm,
+        componentProps: {
+          backend: props.storageId,
+          agentId: host.value.agent_id,
+          host: host.value.host,
+          clientName: host.value.client_name || "",
+          snapshot: snapshot.value,
+          kind: "systemstate",
+          paths: [],
+        },
+      });
+    }
+
     function restoreServer() {
       $q.dialog({
         component: BackupRestoreForm,
@@ -676,6 +706,7 @@ export default {
       snapshots,
       snapshot,
       restoreServer,
+      restoreSystemState,
       nodes,
       ticked,
       expanded,
