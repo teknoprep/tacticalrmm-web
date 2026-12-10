@@ -52,6 +52,18 @@
             }}</span></q-td
           >
         </template>
+        <template v-slot:body-cell-kind="props">
+          <q-td :props="props">
+            {{ kindLabel(props.row.kind) }}
+            <span v-if="props.row.image_session" class="text-caption bk-muted">
+              session #{{ props.row.image_session }}</span
+            >
+            <q-tooltip v-if="props.row.image_path"
+              >Read from inside {{ props.row.image_path }} (read-only image,
+              copied out on the Proxmox host)</q-tooltip
+            >
+          </q-td>
+        </template>
         <template v-slot:body-cell-paths="props">
           <q-td :props="props">
             <code>{{ (props.row.paths || [])[0] || "(all)" }}</code>
@@ -113,8 +125,14 @@ import BackupBrowseDialog from "@/components/backup/BackupBrowseDialog.vue";
 import { humanBytes } from "@/components/backup/backupFormat";
 import BackupRestoreLogDialog from "@/components/backup/BackupRestoreLogDialog.vue";
 
-const ACTIVE = ["pending", "dispatched", "running"];
+const ACTIVE = ["extracting", "pending", "dispatched", "running"];
+const KIND_LABELS = {
+  files: "files",
+  image: "image",
+  imagefiles: "files from image",
+};
 const COLORS = {
+  extracting: "blue-grey-6",
   pending: "grey-7",
   dispatched: "grey-7",
   running: "orange-9",
@@ -191,6 +209,7 @@ export default {
     humanBytes,
     color: (s) => COLORS[s] || "grey-7",
     active: (s) => ACTIVE.includes(s),
+    kindLabel: (k) => KIND_LABELS[k] || k,
     async load(quiet = false) {
       if (quiet !== true) this.loading = true;
       try {

@@ -85,11 +85,12 @@
         <q-banner v-if="truncated" dense class="bg-orange-2 text-black q-my-sm">
           Truncated at 5000 entries
         </q-banner>
-        <div v-if="kindOf(snapshot) === 'image'" class="q-mt-sm">
-          Disk image snapshot: the whole image is restored to a file.
+        <div v-if="kindOf(snapshot) === 'image'" class="q-mt-sm text-caption">
+          Disk image snapshot. Tick one image file to restore the whole image as
+          a file, or use <b>Browse inside</b> to pick single files and folders
+          (the image is opened read-only on a Proxmox host).
         </div>
         <q-tree
-          v-else
           :key="treeKey"
           v-model:ticked="ticked"
           v-model:expanded="expanded"
@@ -97,15 +98,122 @@
           node-key="path"
           tick-strategy="strict"
           @lazy-load="onLazyLoad"
-        />
+        >
+          <template v-slot:default-header="prop">
+            <div class="row items-center">
+              <q-icon :name="prop.node.icon" class="q-mr-xs" />
+              <span>{{ prop.node.label }}</span>
+              <q-btn
+                v-if="isImageNode(prop.node)"
+                dense
+                flat
+                no-caps
+                size="sm"
+                color="primary"
+                icon="folder_open"
+                label="Browse inside"
+                class="q-ml-sm"
+                @click.stop="openImage(prop.node.path)"
+              />
+            </div>
+          </template>
+        </q-tree>
       </q-card-section>
       <q-card-actions v-if="step === 3" align="right">
         <q-btn
           no-caps
           color="primary"
           label="Restore selected"
-          :disable="kindOf(snapshot) !== 'image' && !ticked.length"
+          :disable="
+            kindOf(snapshot) === 'image'
+              ? !(ticked.length === 1 && isImagePath(ticked[0]))
+              : !ticked.length
+          "
           @click="restore"
+        />
+      </q-card-actions>
+
+      <!-- step 4: inside a disk image (read-only) -->
+      <q-card-section v-if="step === 4">
+        <q-btn
+          flat
+          dense
+          no-caps
+          icon="arrow_back"
+          label="Snapshot"
+          @click="leaveImage"
+        />
+        <span class="q-ml-sm text-caption"
+          ><code>{{ imagePath }}</code></span
+        >
+        <q-chip dense square color="grey-8" text-color="white" icon="lock"
+          >read-only image</q-chip
+        >
+        <q-banner
+          v-if="session"
+          dense
+          :class="sessionEnded ? 'bg-red-2 text-black' : 'bg-blue-1 text-black'"
+          class="q-my-sm"
+        >
+          <q-spinner v-if="sessionBusy" size="xs" class="q-mr-sm" />
+          {{ bannerText }}
+          <template v-slot:action>
+            <q-btn
+              v-if="!sessionEnded"
+              flat
+              dense
+              no-caps
+              color="negative"
+              label="Cancel"
+              @click="cancelSession"
+            />
+          </template>
+        </q-banner>
+        <q-banner
+          v-if="sessionBusy"
+          dense
+          class="bg-orange-2 text-black q-mb-sm"
+        >
+          The first open can take several minutes: the image is dumped from the
+          repository to scratch space on the Proxmox host and mounted read-only.
+          Later folders open quickly. The session closes after
+          {{ session ? session.idle_minutes : 30 }} minutes without use (or
+          {{ session ? session.hard_cap_hours : 4 }} hours at most).
+        </q-banner>
+        <div v-if="session && notBrowsable.length" class="text-caption q-mb-sm">
+          Not browsable:
+          <span v-for="p in notBrowsable" :key="p.name" class="q-mr-sm"
+            >{{ p.name || "image" }} ({{ p.fstype }}): {{ p.note }}</span
+          >
+        </div>
+        <div v-if="hasNtfs" class="text-caption text-warning q-mb-sm">
+          NTFS (Windows) files are restored with data and timestamps only — no
+          ACLs, owners or alternate data streams.
+        </div>
+        <q-banner
+          v-if="imgTruncated"
+          dense
+          class="bg-orange-2 text-black q-my-sm"
+        >
+          Truncated at 5000 entries
+        </q-banner>
+        <q-tree
+          :key="imgTreeKey"
+          v-model:ticked="imgTicked"
+          v-model:expanded="imgExpanded"
+          :nodes="imgNodes"
+          node-key="path"
+          tick-strategy="strict"
+          @lazy-load="onImgLazyLoad"
+        />
+      </q-card-section>
+      <q-card-actions v-if="step === 4" align="right">
+        <q-btn
+          no-caps
+          color="primary"
+          label="Restore selected"
+          :disable="!imgTicked.length || sessionEnded"
+          @click="restoreFromImage"
         />
       </q-card-actions>
     </q-card>
@@ -113,11 +221,14 @@
 </template>
 
 <script>
-import { ref, onMounted, onBeforeUnmount } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { useDialogPluginComponent, useQuasar } from "quasar";
 import {
   browseBackupStorage,
+  cancelImageSession,
   fetchBackupBrowse,
+  fetchImageSession,
+  keepAliveImageSession,
   fetchBackupHosts,
   fetchBackupStorageHosts,
 } from "@/api/backup";
@@ -154,7 +265,23 @@ export default {
     const working = ref(false);
     const message = ref("");
     let stopped = false;
-    onBeforeUnmount(() => (stopped = true));
+    let sessionTimer = null;
+    let tickTimer = null;
+    let lastKeepAlive = 0;
+    // inside an image
+    const imagePath = ref("");
+    const session = ref(null);
+    const sessionAt = ref(0);
+    const nowTick = ref(Date.now());
+    const imgNodes = ref([]);
+    const imgTicked = ref([]);
+    const imgExpanded = ref([]);
+    const imgTreeKey = ref(0);
+    const imgTruncated = ref(false);
+    onBeforeUnmount(() => {
+      stopped = true;
+      stopSessionTimers();
+    });
 
     const snapCols = [
       {
@@ -262,11 +389,9 @@ export default {
       truncated.value = false;
       nodes.value = [];
       treeKey.value++;
-      if (kindOf(row) !== "image") {
-        const kids = await ls("/");
-        if (!kids) return;
-        nodes.value = kids;
-      }
+      const kids = await ls("/");
+      if (!kids) return;
+      nodes.value = kids;
       step.value = 3;
     }
 
@@ -274,6 +399,187 @@ export default {
       const kids = await ls(node.path);
       if (kids) done(kids);
       else fail();
+    }
+
+    const IMAGE_RE = /\.(img|vhdx)$/i;
+    const isImagePath = (p) => IMAGE_RE.test(p || "");
+    const isImageNode = (n) =>
+      kindOf(snapshot.value) === "image" && !n.lazy && isImagePath(n.path);
+
+    // ---- inside a disk image: one session on a Proxmox host answers folder listings
+    const SESSION_ENDED = ["expired", "error", "cancelled"];
+    const sessionEnded = computed(
+      () => !!session.value && SESSION_ENDED.includes(session.value.status),
+    );
+    const sessionBusy = computed(
+      () =>
+        !!session.value &&
+        ["pending", "dispatched", "mounting"].includes(session.value.status),
+    );
+    const secondsLeft = computed(() => {
+      if (!session.value || session.value.status !== "ready") return 0;
+      return Math.max(
+        0,
+        session.value.seconds_left -
+          Math.floor((nowTick.value - sessionAt.value) / 1000),
+      );
+    });
+    const bannerText = computed(() => {
+      const s = session.value;
+      if (!s) return "";
+      if (s.status === "pending" || s.status === "dispatched")
+        return "Starting the image session on the Proxmox host…";
+      if (s.status === "mounting")
+        return "Dumping the image from the repository and mounting it read-only…";
+      if (s.status === "ready") {
+        const m = Math.floor(secondsLeft.value / 60);
+        const sec = String(secondsLeft.value % 60).padStart(2, "0");
+        return `Ready — read-only image on ${s.host}. Closes in ${m}:${sec} (idle timeout, extended by every click).`;
+      }
+      return `Session ${s.status}${s.error ? ": " + s.error : ""}. Click Snapshot and Browse inside to open it again.`;
+    });
+    const notBrowsable = computed(() =>
+      ((session.value && session.value.parts) || []).filter(
+        (p) => !p.browsable,
+      ),
+    );
+    const hasNtfs = computed(() =>
+      ((session.value && session.value.parts) || []).some(
+        (p) => p.fstype === "ntfs" && p.browsable,
+      ),
+    );
+
+    function stopSessionTimers() {
+      if (sessionTimer) clearInterval(sessionTimer);
+      if (tickTimer) clearInterval(tickTimer);
+      sessionTimer = tickTimer = null;
+    }
+    function setSession(s) {
+      if (s && typeof s === "object") {
+        session.value = s;
+        sessionAt.value = Date.now();
+      }
+    }
+    function startSessionTimers() {
+      stopSessionTimers();
+      tickTimer = setInterval(() => (nowTick.value = Date.now()), 1000);
+      sessionTimer = setInterval(async () => {
+        if (!session.value || stopped) return;
+        try {
+          if (sessionEnded.value) return;
+          // keep the session alive while the dialog is open and the user is picking files
+          if (
+            session.value.status === "ready" &&
+            Date.now() - lastKeepAlive > 5 * 60 * 1000
+          ) {
+            lastKeepAlive = Date.now();
+            setSession(await keepAliveImageSession(session.value.id));
+          } else {
+            setSession(await fetchImageSession(session.value.id));
+          }
+        } catch (e) {
+          /* the next tick retries */
+        }
+      }, 3000);
+    }
+
+    // one folder level inside the image; waits as long as the session is alive (a first open dumps the image)
+    async function ils(path) {
+      message.value = "";
+      working.value = true;
+      try {
+        let r = await browseBackupStorage(props.storageId, {
+          agent_id: host.value.agent_id,
+          op: "ils",
+          snapshot_id: snapshot.value.id,
+          image_path: imagePath.value,
+          path,
+        });
+        if (r.image_session && typeof r.image_session === "object") {
+          setSession(r.image_session);
+          startSessionTimers();
+        }
+        while (r.status === "pending" || r.status === "dispatched") {
+          if (stopped) return null;
+          if (sessionEnded.value) {
+            message.value = bannerText.value;
+            return null;
+          }
+          await new Promise((res) => setTimeout(res, POLL_MS));
+          r = await fetchBackupBrowse(r.id, { offset: 0, limit: 1000 });
+        }
+        if (r.status !== "done") {
+          message.value = r.error || `Browse failed (${r.status})`;
+          return null;
+        }
+        const all = [...(r.entries || [])];
+        while (all.length < r.total && !stopped) {
+          const page = await fetchBackupBrowse(r.id, {
+            offset: all.length,
+            limit: 1000,
+          });
+          if (!(page.entries || []).length) break;
+          all.push(...page.entries);
+        }
+        if (r.truncated) imgTruncated.value = true;
+        if (session.value && session.value.status === "ready")
+          lastKeepAlive = Date.now();
+        return all.map(toNode);
+      } catch (e) {
+        const d = e && e.response && e.response.data;
+        message.value = (d && d.detail) || "Browse request failed.";
+        return null;
+      } finally {
+        working.value = false;
+      }
+    }
+
+    async function openImage(path) {
+      imagePath.value = path;
+      session.value = null;
+      imgNodes.value = [];
+      imgTicked.value = [];
+      imgExpanded.value = [];
+      imgTruncated.value = false;
+      imgTreeKey.value++;
+      step.value = 4;
+      const kids = await ils("/");
+      if (kids) imgNodes.value = kids;
+    }
+    async function onImgLazyLoad({ node, done, fail }) {
+      const kids = await ils(node.path);
+      if (kids) done(kids);
+      else fail();
+    }
+    async function cancelSession() {
+      if (!session.value) return;
+      try {
+        setSession(await cancelImageSession(session.value.id));
+      } catch (e) {
+        /* interceptor notifies */
+      }
+    }
+    function leaveImage() {
+      stopSessionTimers();
+      message.value = "";
+      step.value = 3;
+    }
+    function restoreFromImage() {
+      $q.dialog({
+        component: BackupRestoreForm,
+        componentProps: {
+          backend: props.storageId,
+          agentId: host.value.agent_id,
+          host: host.value.host,
+          clientName: host.value.client_name || "",
+          snapshot: snapshot.value,
+          kind: "imagefiles",
+          paths: [...imgTicked.value],
+          imageSession: session.value ? session.value.id : null,
+          imagePath: imagePath.value,
+          ntfs: hasNtfs.value,
+        },
+      });
     }
 
     function restore() {
@@ -340,6 +646,25 @@ export default {
       openSnapshot,
       onLazyLoad,
       restore,
+      isImageNode,
+      isImagePath,
+      imagePath,
+      session,
+      sessionEnded,
+      sessionBusy,
+      bannerText,
+      notBrowsable,
+      hasNtfs,
+      imgNodes,
+      imgTicked,
+      imgExpanded,
+      imgTreeKey,
+      imgTruncated,
+      openImage,
+      onImgLazyLoad,
+      cancelSession,
+      leaveImage,
+      restoreFromImage,
     };
   },
 };

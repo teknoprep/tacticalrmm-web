@@ -173,6 +173,28 @@ export async function fetchBackupBrowse(id, params = {}) {
   return data;
 }
 
+// browse inside a disk image (image sessions run on a Proxmox host)
+export async function fetchImageSession(id) {
+  const { data } = await axios.get(`${baseUrl}/image-sessions/${id}/`, {
+    skipGlobalErrorNotify: true,
+  });
+  return data;
+}
+
+export async function keepAliveImageSession(id) {
+  const { data } = await axios.post(
+    `${baseUrl}/image-sessions/${id}/keep-alive/`,
+    {},
+    { skipGlobalErrorNotify: true },
+  );
+  return data;
+}
+
+export async function cancelImageSession(id) {
+  const { data } = await axios.post(`${baseUrl}/image-sessions/${id}/cancel/`);
+  return data;
+}
+
 export async function fetchBackupRestores(params = {}) {
   const { data } = await axios.get(`${baseUrl}/restores/`, { params });
   return data;

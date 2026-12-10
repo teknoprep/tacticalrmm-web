@@ -2,7 +2,7 @@
   <q-dialog ref="dialogRef" @hide="onDialogHide">
     <q-card class="q-dialog-plugin" style="width: 640px; max-width: 95vw">
       <q-bar>
-        Restore {{ kind === "image" ? "image" : "files" }} — {{ host }}
+        Restore {{ title }} — {{ host }}
         <q-space />
         <q-btn dense flat icon="close" v-close-popup />
       </q-bar>
@@ -12,7 +12,36 @@
           {{ paths.length }} item(s):
           <code>{{ paths[0] }}</code>
         </div>
+        <template v-if="kind === 'imagefiles'">
+          <div class="text-caption bk-muted">
+            Read-only image <code>{{ imagePath }}</code> — the files are copied
+            out of the mounted image on the Proxmox host, then restored to the
+            target host below.
+          </div>
+          <q-select
+            v-model="targetAgent"
+            dense
+            outlined
+            :options="targetAgents"
+            option-label="host"
+            label="Restore to host (same client)"
+            :loading="agentsLoading"
+            @update:model-value="onTargetAgent"
+          />
+          <q-banner dense class="bg-orange-2 text-black">
+            Files are restored into a new empty folder, never over the
+            originals. They appear below the folder under a staging path
+            (<code>…/rmm-extract/r&lt;id&gt;/&lt;partition&gt;/…</code>).
+            <template v-if="ntfs">
+              <b
+                >NTFS (Windows) images carry data and timestamps only: no ACLs,
+                owners or alternate data streams.</b
+              >
+            </template>
+          </q-banner>
+        </template>
         <q-checkbox
+          v-if="kind !== 'imagefiles'"
           v-model="original"
           dense
           label="Restore to original location"
@@ -35,7 +64,9 @@
           :label="
             kind === 'image'
               ? 'Target file path on the host'
-              : 'Alternate target path on the host'
+              : kind === 'imagefiles'
+                ? 'Target folder on the host'
+                : 'Alternate target path on the host'
           "
           :error="!!targetError"
           :error-message="targetError"
@@ -59,7 +90,7 @@
 <script>
 import { ref, computed } from "vue";
 import { useDialogPluginComponent, useQuasar } from "quasar";
-import { createBackupRestore } from "@/api/backup";
+import { createBackupRestore, fetchBackupHosts } from "@/api/backup";
 
 export default {
   name: "BackupRestoreForm",
@@ -70,6 +101,11 @@ export default {
     snapshot: { type: Object, required: true },
     kind: { type: String, default: "files" },
     paths: { type: Array, default: () => [] },
+    // kind "imagefiles": files from inside an image of a snapshot (read-only image session on a Proxmox host)
+    imageSession: { type: Number, default: null },
+    imagePath: { type: String, default: "" },
+    clientName: { type: String, default: "" },
+    ntfs: { type: Boolean, default: false },
   },
   emits: [...useDialogPluginComponent.emits],
   setup(props) {
@@ -85,6 +121,44 @@ export default {
         : `/var/tmp/rmm-restore/${auto}`,
     );
 
+    const title = computed(() =>
+      props.kind === "image"
+        ? "image"
+        : props.kind === "imagefiles"
+          ? "files from an image"
+          : "files",
+    );
+    const targetAgent = ref(null);
+    const targetAgents = ref([]);
+    const agentsLoading = ref(false);
+    function onTargetAgent(a) {
+      if (!a) return;
+      const win = a.os === "windows";
+      target.value = win
+        ? `C:\\RMMRestore\\${auto}`
+        : `/var/tmp/rmm-restore/${auto}`;
+    }
+    async function loadTargets() {
+      if (props.kind !== "imagefiles") return;
+      agentsLoading.value = true;
+      try {
+        const all = await fetchBackupHosts({});
+        targetAgents.value = all.filter(
+          (h) => !props.clientName || h.client_name === props.clientName,
+        );
+        targetAgent.value =
+          targetAgents.value.find((h) => h.agent_id === props.agentId) ||
+          targetAgents.value[0] ||
+          null;
+        onTargetAgent(targetAgent.value);
+      } catch (e) {
+        targetAgents.value = [];
+      } finally {
+        agentsLoading.value = false;
+      }
+    }
+    loadTargets();
+
     const targetError = computed(() => {
       if (original.value) return "";
       const t = target.value.trim();
@@ -98,6 +172,8 @@ export default {
     });
     const valid = computed(() => {
       if (!props.paths.length && props.kind !== "image") return false;
+      if (props.kind === "imagefiles")
+        return !!targetAgent.value && !targetError.value;
       if (original.value) return confirm.value === props.host;
       return !targetError.value;
     });
@@ -107,13 +183,18 @@ export default {
       try {
         const r = await createBackupRestore({
           backend: props.backend,
-          agent_id: props.agentId,
+          agent_id:
+            props.kind === "imagefiles" && targetAgent.value
+              ? targetAgent.value.agent_id
+              : props.agentId,
+          image_session: props.imageSession,
+          image_path: props.imagePath,
           snapshot_id: props.snapshot.id,
           snapshot_time: props.snapshot.time,
           kind: props.kind,
           paths: props.paths,
           target_path: original.value ? "" : target.value.trim(),
-          overwrite: original.value,
+          overwrite: props.kind === "imagefiles" ? false : original.value,
           confirm: original.value ? confirm.value : "",
         });
         $q.notify({
@@ -138,6 +219,11 @@ export default {
       valid,
       saving,
       submit,
+      title,
+      targetAgent,
+      targetAgents,
+      agentsLoading,
+      onTargetAgent,
     };
   },
 };
