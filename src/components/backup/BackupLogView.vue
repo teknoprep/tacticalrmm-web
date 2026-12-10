@@ -1,6 +1,6 @@
 <template>
-  <div class="column no-wrap bk-logview">
-    <div class="row items-center q-gutter-xs q-mb-xs">
+  <div class="column no-wrap bk-logview" style="flex: 1 1 auto">
+    <div class="row items-center q-gutter-xs q-mb-xs" style="flex: 0 0 auto">
       <q-btn
         v-if="fetcher"
         dense
@@ -97,7 +97,7 @@
         @click="jumpToLive"
       />
     </div>
-    <div v-if="showProgress" class="q-mb-sm bk-progress">
+    <div v-if="showProgress" class="q-mb-sm bk-progress" style="flex: 0 0 auto">
       <div class="row items-center no-wrap q-mb-xs">
         <span class="text-weight-medium">{{ prog.action || "Working…" }}</span>
         <q-space />
@@ -534,8 +534,7 @@ export default {
   font-family: monospace
   font-size: 12px
   flex: 1 1 auto
-  min-height: 0
-  max-height: calc(85vh - 200px)
+  min-height: 120px
   overflow-y: auto
   overflow-x: auto
   overscroll-behavior: contain

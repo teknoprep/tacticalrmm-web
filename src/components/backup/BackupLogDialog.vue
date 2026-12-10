@@ -1,10 +1,10 @@
 <template>
   <q-dialog ref="dialogRef" @hide="onDialogHide">
     <q-card
-      class="q-dialog-plugin"
-      style="width: 95vw; max-width: 1600px; max-height: 85vh"
+      class="q-dialog-plugin column no-wrap"
+      style="width: 95vw; max-width: 1600px; max-height: 85vh; overflow: auto"
     >
-      <q-bar>
+      <q-bar style="flex: 0 0 auto">
         Backup log — {{ title }} (run {{ runId }})
         <span v-if="timeout" class="q-ml-md text-caption bk-muted"
           >Timeout: {{ timeout }}</span
@@ -20,13 +20,19 @@
         <BackupStopButton :run="run" class="q-mr-sm" @stopped="onStopped" />
         <q-btn dense flat icon="close" v-close-popup />
       </q-bar>
-      <q-card-section v-if="message" class="q-pb-none text-weight-medium">{{
-        message
-      }}</q-card-section>
-      <q-card-section v-if="summary" class="q-pb-none">
+      <q-card-section
+        v-if="message"
+        class="q-pb-none text-weight-medium"
+        style="flex: 0 0 auto"
+        >{{ message }}</q-card-section
+      >
+      <q-card-section v-if="summary" class="q-pb-none" style="flex: 0 0 auto">
         <BackupRunSummary :summary="summary" />
       </q-card-section>
-      <q-card-section>
+      <q-card-section
+        class="column no-wrap"
+        style="flex: 1 1 auto; min-height: 0"
+      >
         <q-inner-loading :showing="loading" />
         <BackupLogView
           :fetcher="fetcher"
