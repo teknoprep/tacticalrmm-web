@@ -91,6 +91,44 @@
               :rules="[req]"
             />
           </div>
+          <q-select
+            outlined
+            stack-label
+            dense
+            v-model="state.isolation_mode"
+            :options="isolationOptions"
+            emit-value
+            map-options
+            label="Isolation"
+            :hint="isolationHint"
+            hide-bottom-space
+          />
+          <q-select
+            v-if="state.isolation_mode === 'rule'"
+            outlined
+            stack-label
+            dense
+            v-model="state.isolation_rule"
+            :options="ruleOptions"
+            emit-value
+            map-options
+            label="Isolation rule"
+            hint="Applied automatically on the Proxmox host when the VM is created"
+            hide-bottom-space
+            :rules="[req]"
+          />
+          <div
+            v-if="state.isolation_mode === 'rule' && selectedRule"
+            class="text-caption bk-muted"
+          >
+            Effective allow list:
+            <div v-for="l in selectedRule.preview" :key="l">
+              <code>{{ l }}</code>
+            </div>
+            <div v-if="!selectedRule.enabled" class="text-negative">
+              This rule is disabled; runs will be refused.
+            </div>
+          </div>
           <q-input
             outlined
             stack-label
@@ -218,6 +256,7 @@ import {
   fetchBackupStorage,
   fetchValidationHosts,
   fetchValidationTemplates,
+  fetchIsolationRules,
   saveValidationSchedule,
 } from "@/api/backup";
 import { fetchClients } from "@/api/clients";
@@ -251,6 +290,8 @@ export default {
         Intl.DateTimeFormat().resolvedOptions().timeZone ||
         "America/New_York",
       enabled: s.enabled === undefined ? true : s.enabled,
+      isolation_mode: s.isolation_mode || "rule",
+      isolation_rule: s.isolation_rule ?? null,
     });
     const pathsText = ref((s.paths || []).join("\n"));
     const dbText = ref(s.db_checks?.length ? JSON.stringify(s.db_checks) : "");
@@ -262,6 +303,7 @@ export default {
     const vhosts = ref([]);
     const templates = ref([]);
     const vhost = ref(null);
+    const rules = ref([]);
 
     const clientOptions = computed(() => [
       { label: "Global (all clients)", value: null },
@@ -300,6 +342,47 @@ export default {
         .map((t) => ({ label: `${t.name} (${t.os})`, value: t.id })),
     );
 
+    const isolationOptions = [
+      { label: "None (host's own bridge, firewall only)", value: "none" },
+      { label: "No network (the VM gets no NIC)", value: "no-network" },
+      {
+        label: "Rule (allow only what an isolation rule lists)",
+        value: "rule",
+      },
+    ];
+    const isolationHint = computed(
+      () =>
+        ({
+          none: "The VM uses the legacy bridge of the Proxmox host; the per-VM firewall still drops everything but the host's old allow list.",
+          "no-network":
+            "No network interface at all; the guest agent still works.",
+          rule: "Pick a reusable rule; the isolated network is created on the host automatically.",
+        })[state.value.isolation_mode],
+    );
+    // a rule is usable by a schedule of its own client; a global rule by every one
+    const ruleOptions = computed(() =>
+      rules.value
+        .filter(
+          (r) =>
+            r.enabled &&
+            (!r.client ||
+              (state.value.client && r.client === state.value.client)),
+        )
+        .map((r) => ({
+          label: `${r.name}${r.client ? ` — ${r.client_name}` : " (global)"}`,
+          value: r.id,
+        })),
+    );
+    const selectedRule = computed(() =>
+      rules.value.find((r) => r.id === state.value.isolation_rule),
+    );
+    watch(
+      () => state.value.isolation_mode,
+      (m) => {
+        if (m !== "rule") state.value.isolation_rule = null;
+      },
+    );
+
     watch(vhost, (v, old) => {
       if (old !== null && old !== undefined) state.value.template = null;
     });
@@ -312,13 +395,24 @@ export default {
           backends.value,
           vhosts.value,
           templates.value,
+          rules.value,
         ] = await Promise.all([
           fetchClients().then((r) => r || []),
           fetchBackupHosts({ all: 1 }),
           fetchBackupStorage(),
           fetchValidationHosts(),
           fetchValidationTemplates(),
+          fetchIsolationRules(),
         ]);
+        if (!s.id && state.value.isolation_mode === "rule") {
+          const d = rules.value.find(
+            (r) =>
+              r.enabled &&
+              !r.client &&
+              r.name.startsWith("Default (DNS + RMM)"),
+          );
+          if (d) state.value.isolation_rule = d.id;
+        }
         if (s.template) {
           const t = templates.value.find((x) => x.id === s.template);
           if (t) vhost.value = t.host;
@@ -376,6 +470,10 @@ export default {
           ...state.value,
           paths: parsePaths(),
           db_checks: parseDb(),
+          isolation_rule:
+            state.value.isolation_mode === "rule"
+              ? state.value.isolation_rule
+              : null,
         };
         await saveValidationSchedule(payload);
         $q.notify({ type: "positive", message: `${payload.name} saved` });
@@ -400,6 +498,10 @@ export default {
       backendOptions,
       vhostOptions,
       templateOptions,
+      isolationOptions,
+      isolationHint,
+      ruleOptions,
+      selectedRule,
       filterAgents,
       req,
       range,

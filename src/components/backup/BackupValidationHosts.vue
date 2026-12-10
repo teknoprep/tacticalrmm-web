@@ -6,12 +6,9 @@
         <q-space />
         <q-btn dense flat icon="close" v-close-popup />
       </q-bar>
-      <q-card-section class="q-pb-none text-orange-9 text-weight-medium">
-        The Proxmox firewall and isolated bridge must be set up on the host
-        first — see docs.
-      </q-card-section>
-      <q-card-section class="q-pt-xs text-caption bk-muted">
-        Only superusers can change these; everyone else sees them read-only.
+      <q-card-section class="q-pb-none text-caption bk-muted">
+        Only superusers can change these; everyone else sees them read-only. The
+        isolation network is created on the host automatically.
       </q-card-section>
 
       <q-card-section style="max-height: 70vh; overflow: auto">
@@ -100,6 +97,53 @@
                 color="negative"
                 @click="removeHost(props.row)"
               />
+            </q-td>
+          </template>
+        </q-table>
+
+        <div class="row items-center q-gutter-sm q-mt-md q-mb-xs">
+          <span class="text-subtitle2">Isolation network</span>
+          <span class="text-caption bk-muted"
+            >What the runner last provisioned on each host (read-only).</span
+          >
+        </div>
+        <q-table
+          dense
+          flat
+          :rows="hosts"
+          :columns="isoColumns"
+          row-key="id"
+          :loading="loading"
+          :pagination="{ rowsPerPage: 0 }"
+          hide-bottom
+          no-data-label="No validation hosts yet"
+        >
+          <template v-slot:body-cell-iso_error="props">
+            <q-td :props="props" class="bk-chips">
+              <span v-if="props.row.iso_last_error" class="text-negative">{{
+                props.row.iso_last_error
+              }}</span>
+              <span v-else class="bk-muted">—</span>
+            </q-td>
+          </template>
+          <template v-slot:body-cell-actions="props">
+            <q-td :props="props" class="bk-actions">
+              <q-btn
+                dense
+                flat
+                no-caps
+                size="sm"
+                icon="hub"
+                label="Provision now"
+                :loading="provisioningId === props.row.id"
+                :disable="!props.row.enabled"
+                @click="provision(props.row)"
+              >
+                <q-tooltip
+                  >Build and prove the isolation bridge and firewall on this
+                  host now (no VM, no restore)</q-tooltip
+                >
+              </q-btn>
             </q-td>
           </template>
         </q-table>
@@ -303,32 +347,11 @@
                 outlined
                 stack-label
                 dense
-                v-model="hostForm.bridge"
-                label="Isolated bridge"
+                readonly
+                :model-value="legacyNet(hostForm)"
+                label="Legacy bridge / network"
+                hint="Read-only; used only by isolation mode None"
                 hide-bottom-space
-                :rules="[req, bridgeRule]"
-              />
-            </div>
-            <div class="row q-col-gutter-sm">
-              <q-input
-                class="col-6"
-                outlined
-                stack-label
-                dense
-                v-model="hostForm.cidr"
-                label="Network (CIDR)"
-                hide-bottom-space
-                :rules="[req]"
-              />
-              <q-input
-                class="col-6"
-                outlined
-                stack-label
-                dense
-                v-model="hostForm.gateway"
-                label="Gateway"
-                hide-bottom-space
-                :rules="[req]"
               />
             </div>
             <div class="row q-col-gutter-sm">
@@ -378,23 +401,69 @@
                 :rules="[range(10, 90)]"
               />
             </div>
+            <div class="row q-col-gutter-sm">
+              <q-input
+                class="col-3"
+                outlined
+                stack-label
+                dense
+                type="number"
+                v-model.number="hostForm.restore_vmid_min"
+                label="Kept-VM id min"
+                hide-bottom-space
+                :rules="[range(100, 999999999)]"
+              />
+              <q-input
+                class="col-3"
+                outlined
+                stack-label
+                dense
+                type="number"
+                v-model.number="hostForm.restore_vmid_max"
+                label="Kept-VM id max"
+                hint="Must not overlap the validation range"
+                hide-bottom-space
+                :rules="[range(100, 999999999)]"
+              />
+              <q-input
+                class="col-3"
+                outlined
+                stack-label
+                dense
+                type="number"
+                v-model.number="hostForm.disk_quota_gb"
+                label="Disk quota (GB)"
+                hide-bottom-space
+                :rules="[range(1, 100000)]"
+              />
+              <q-input
+                class="col-3"
+                outlined
+                stack-label
+                dense
+                type="number"
+                v-model.number="hostForm.scratch_quota_gb"
+                label="Scratch quota (GB)"
+                hide-bottom-space
+                :rules="[range(1, 100000)]"
+              />
+            </div>
             <q-input
               outlined
               stack-label
               dense
-              type="number"
-              v-model.number="hostForm.disk_quota_gb"
-              label="Disk quota (GB)"
+              v-model="hostForm.scratch_dir"
+              label="Scratch directory"
               hide-bottom-space
-              :rules="[range(1, 100000)]"
+              :rules="[req]"
             />
             <q-input
               outlined
               stack-label
               dense
               v-model="hostForm.rmm_hosts"
-              label="RMM hosts the VM may reach (comma separated)"
-              hint="One to ten host names or IPv4 addresses"
+              label="Legacy allow list, hosts (isolation mode None only)"
+              hint="Isolation rules replace this for the other modes. One to ten host names or IPv4 addresses."
               hide-bottom-space
               :rules="[req]"
             />
@@ -403,7 +472,7 @@
               stack-label
               dense
               v-model="hostForm.dns_allow"
-              label="DNS servers allowed (comma separated, max 4)"
+              label="Legacy allow list, DNS servers (isolation mode None only, max 4)"
             />
             <q-checkbox v-model="hostForm.enabled" label="Enabled" />
           </q-card-section>
@@ -538,6 +607,7 @@ import {
   saveValidationHost,
   testValidationHost,
   deleteValidationHost,
+  provisionValidationHost,
   fetchValidationTemplates,
   saveValidationTemplate,
   deleteValidationTemplate,
@@ -557,6 +627,7 @@ const actions = {
   align: "right",
   style: "width: 110px; min-width: 110px",
 };
+const isoActions = { ...actions, style: "width: 170px; min-width: 170px" };
 const list = (t) =>
   String(t || "")
     .split(/[,\s]+/)
@@ -619,16 +690,17 @@ export default {
             has_ssh_key: false,
             node: "",
             storage: "",
-            bridge: "vmbr99",
-            cidr: "10.99.0.0/24",
-            gateway: "10.99.0.1",
-            vmid_min: 9100,
-            vmid_max: 9199,
+            vmid_min: 9900,
+            vmid_max: 9919,
+            restore_vmid_min: 9920,
+            restore_vmid_max: 9939,
+            scratch_dir: "/var/lib/rmmv-scratch",
+            scratch_quota_gb: 200,
             max_concurrent: 1,
             disk_quota_gb: 500,
             min_free_pct: 20,
-            rmm_hosts: "",
-            dns_allow: "",
+            rmm_hosts: "api.blueuc.com",
+            dns_allow: "8.8.8.8",
             enabled: true,
           };
       hostOpen.value = true;
@@ -665,6 +737,15 @@ export default {
     const saveHost = () => {
       const f = { ...hostForm.value };
       delete f.has_ssh_key;
+      // read-only on the server: legacy network and what the runner reports
+      for (const k of [
+        "bridge",
+        "cidr",
+        "gateway",
+        "iso_state",
+        "iso_last_error",
+      ])
+        delete f[k];
       if (!f.ssh_key_enc) delete f.ssh_key_enc; // blank = keep the key on file
       if (f.mode === "direct" && !f.agent_id) delete f.agent_id;
       return persist(
@@ -735,6 +816,30 @@ export default {
       }
     });
 
+    const provisioningId = ref(null);
+    async function provision(h) {
+      provisioningId.value = h.id;
+      try {
+        const r = await provisionValidationHost(h.id);
+        $q.notify({
+          type: r.status === "error" ? "negative" : "positive",
+          message:
+            r.status === "error"
+              ? `${h.name}: ${r.message}`
+              : `${h.name}: provisioning queued (run #${r.id}); see Runs`,
+          timeout: 6000,
+        });
+        await load();
+      } catch (e) {
+        /* interceptor notifies */
+      } finally {
+        provisioningId.value = null;
+      }
+    }
+    const legacyNet = (h) =>
+      h.bridge ? `${h.bridge} ${h.cidr || ""}`.trim() : "none (new host)";
+    const isoValue = (h, k) => h.iso_state?.[k] || "";
+
     const testingId = ref(null);
     async function testHost(h) {
       testingId.value = h.id;
@@ -797,6 +902,9 @@ export default {
       filterAgents,
       testingId,
       testHost,
+      provisioningId,
+      provision,
+      legacyNet,
       directLabel,
       directColor,
       keyRule: (v) =>
@@ -811,19 +919,42 @@ export default {
       nameRule: (v) =>
         /^[A-Za-z0-9._-]+$/.test(v || "") ||
         "Letters, digits, dot, dash, underscore",
-      bridgeRule: (v) => /^vmbr\d+$/.test(v || "") || "Like vmbr9",
       hostColumns: [
         col("name", "Name"),
         col("mode", "Connection"),
         col("status", "SSH status"),
         col("node", "Node"),
         col("storage", "Storage"),
-        col("bridge", "Bridge"),
-        col("cidr", "Network"),
         col("max_concurrent", "Concurrent"),
         col("disk_quota_gb", "Quota (GB)"),
         col("enabled", "Enabled"),
         actions,
+      ],
+      isoColumns: [
+        col("name", "Host"),
+        {
+          name: "bridge",
+          label: "Bridge",
+          align: "left",
+          field: (h) => isoValue(h, "bridge") || "not provisioned yet",
+        },
+        {
+          name: "subnet",
+          label: "Subnet",
+          align: "left",
+          field: (h) => isoValue(h, "subnet") || "—",
+        },
+        {
+          name: "applied_at",
+          label: "Applied at",
+          align: "left",
+          field: (h) =>
+            isoValue(h, "applied_at")
+              ? String(h.iso_state.applied_at).slice(0, 16).replace("T", " ")
+              : "—",
+        },
+        col("iso_error", "Last error"),
+        isoActions,
       ],
       templateColumns: [
         col("name", "Name"),

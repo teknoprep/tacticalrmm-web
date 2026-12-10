@@ -232,6 +232,31 @@ export async function testValidationHost(id) {
   return data;
 }
 
+// builds the isolation bridge + firewall table on the host without a backup: -> the queued provision run
+export async function provisionValidationHost(id, rule = null) {
+  const { data } = await axios.post(
+    `${vUrl}/hosts/${id}/provision/`,
+    rule ? { rule } : {},
+  );
+  return data;
+}
+
+// isolation rules: named lists of the IPs / host names / ports a validation VM may reach
+export async function fetchIsolationRules(params = {}) {
+  const { data } = await axios.get(`${vUrl}/isolation-rules/`, { params });
+  return data;
+}
+
+export async function saveIsolationRule(payload) {
+  const { data } = await saveOrCreate("isolation-rules", payload);
+  return data;
+}
+
+export async function deleteIsolationRule(id) {
+  const { data } = await axios.delete(`${vUrl}/isolation-rules/${id}/`);
+  return data;
+}
+
 export async function deleteValidationHost(id) {
   const { data } = await axios.delete(`${vUrl}/hosts/${id}/`);
   return data;

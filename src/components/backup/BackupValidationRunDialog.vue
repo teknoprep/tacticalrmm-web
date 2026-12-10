@@ -38,6 +38,51 @@
               {{ summary.total }} required checks passed</span
             >
           </div>
+          <div v-if="run.mode !== 'sweep'" class="q-mb-sm">
+            <div class="text-subtitle2">Isolation</div>
+            <q-chip
+              dense
+              square
+              color="primary"
+              text-color="white"
+              :label="modeLabel"
+            />
+            <span v-if="iso.bridge" class="q-mr-md"
+              >bridge <code>{{ iso.bridge }}</code
+              ><span v-if="iso.subnet">
+                , subnet <code>{{ iso.subnet }}</code></span
+              ></span
+            >
+            <span v-if="iso.applied_at" class="text-caption bk-muted"
+              >applied {{ iso.applied_at }}</span
+            >
+            <div v-if="iso.error" class="text-negative">{{ iso.error }}</div>
+            <div v-if="iso.allow_ips" class="text-caption">
+              Allowed:
+              <code>{{ iso.allow_ips.join(", ") }}</code>
+              <span v-if="iso.ports"> on {{ iso.ports.join(", ") }}</span>
+            </div>
+            <div
+              v-for="(ips, name) in iso.resolved || {}"
+              :key="name"
+              class="text-caption bk-muted"
+            >
+              resolved {{ name }} → {{ ips.join(", ") }}
+            </div>
+            <div v-for="c in isoChecks" :key="c.id" class="text-caption">
+              <q-chip
+                dense
+                square
+                :color="checkColor(c.status)"
+                text-color="white"
+                :label="c.id"
+              />
+              {{ text(c.observed) }}
+            </div>
+            <div v-if="!isoChecks.length" class="text-caption bk-muted">
+              No isolation check reported yet.
+            </div>
+          </div>
           <q-table
             dense
             flat
@@ -127,6 +172,8 @@ const REQUIRED = [
   "vm_created",
   "firewall",
   "firewall_selftest",
+  "isolation_applied",
+  "isolation_selftest",
   "boot_guest_agent",
   "restore_ok",
   "file_count",
@@ -173,6 +220,7 @@ export default {
       ),
     );
     const required = computed(() => {
+      if (run.value?.mode === "provision") return ["isolation_applied"];
       const req = [...REQUIRED];
       if (run.value?.evidence?.plan?.db_checks?.length) req.push("db_restore");
       return req;
@@ -188,6 +236,19 @@ export default {
         total,
         verdict: v ? v.toUpperCase() : passed === total ? "PASS" : "FAIL",
       };
+    });
+    const iso = computed(() => run.value?.iso_evidence || {});
+    const isoChecks = computed(() =>
+      checks.value.filter((c) => c.id.startsWith("isolation_")),
+    );
+    const modeLabel = computed(() => {
+      const r = run.value;
+      if (!r) return "";
+      if (r.mode === "provision") return "Provision isolation network";
+      if (r.isolation_mode === "rule")
+        return `Rule: ${r.isolation_rule_name || "?"}`;
+      if (r.isolation_mode === "no-network") return "No network";
+      return r.isolation_mode === "none" ? "None" : "—";
     });
     const verdictColor = computed(() =>
       summary.value.verdict === "PASS" ? "positive" : "negative",
@@ -230,6 +291,9 @@ export default {
       loading,
       checks,
       summary,
+      iso,
+      isoChecks,
+      modeLabel,
       verdictColor,
       evidenceJson,
       text,

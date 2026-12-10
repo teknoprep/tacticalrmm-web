@@ -39,6 +39,19 @@
         >
           <q-tooltip>Validation hosts and templates (superusers)</q-tooltip>
         </q-btn>
+        <q-btn
+          dense
+          flat
+          no-caps
+          icon="shield"
+          label="Isolation rules"
+          @click="openRules"
+        >
+          <q-tooltip
+            >What a validation VM may reach; applied automatically on the
+            Proxmox host</q-tooltip
+          >
+        </q-btn>
         <q-space />
         <span class="text-caption bk-muted"
           >Each run restores a snapshot into a temporary VM and checks it.</span
@@ -65,6 +78,9 @@
                 @update:model-value="toggle(props.row, $event)"
               />
             </q-td>
+          </template>
+          <template v-slot:body-cell-isolation="props">
+            <q-td :props="props">{{ scheduleIso(props.row) }}</q-td>
           </template>
           <template v-slot:body-cell-actions="props">
             <q-td :props="props" class="bk-actions">
@@ -156,6 +172,22 @@
               }}</span></q-td
             >
           </template>
+          <template v-slot:body-cell-isolation="props">
+            <q-td :props="props">
+              <q-chip
+                dense
+                square
+                :color="isoColor(props.row)"
+                text-color="white"
+                :label="isoLabel(props.row)"
+              >
+                <q-tooltip
+                  >Isolation mode and its two required checks
+                  (isolation_applied, isolation_selftest)</q-tooltip
+                >
+              </q-chip>
+            </q-td>
+          </template>
           <template v-slot:body-cell-vm="props">
             <q-td :props="props">
               {{ props.row.vm_name }}
@@ -213,6 +245,7 @@ import { rowDblClickTarget } from "@/components/backup/backupFormat";
 import BackupValidationForm from "@/components/backup/BackupValidationForm.vue";
 import BackupValidationRunDialog from "@/components/backup/BackupValidationRunDialog.vue";
 import BackupValidationHosts from "@/components/backup/BackupValidationHosts.vue";
+import BackupIsolationRules from "@/components/backup/BackupIsolationRules.vue";
 
 const ACTIVE = ["pending", "dispatched", "running"];
 const COLORS = {
@@ -258,6 +291,7 @@ export default {
         col("name", "Name", { sortable: true }),
         col("source_host", "Source host", { sortable: true }),
         col("backend_name", "Storage", { sortable: true }),
+        col("isolation", "Isolation"),
         col("frequency", "Every (days)", { sortable: true }),
         col("run_time", "Run time"),
         col("last_dispatch_date", "Last dispatched", { sortable: true }),
@@ -269,6 +303,7 @@ export default {
         col("verdict", "Verdict", { sortable: true }),
         col("source_host", "Source host", { sortable: true }),
         col("snapshot", "Snapshot"),
+        col("isolation", "Isolation"),
         col("vm", "VM"),
         col("started_at", "Started", { sortable: true }),
         col("finished_at", "Finished", { sortable: true }),
@@ -366,6 +401,32 @@ export default {
     },
     openHosts() {
       this.$q.dialog({ component: BackupValidationHosts });
+    },
+    openRules() {
+      this.$q.dialog({ component: BackupIsolationRules });
+    },
+    scheduleIso(s) {
+      if (s.isolation_mode === "rule")
+        return `Rule: ${s.isolation_rule_name || "?"}`;
+      return s.isolation_mode === "no-network" ? "No network" : "None";
+    },
+    isoLabel(row) {
+      if (row.mode === "provision") return "provision";
+      if (row.mode === "sweep") return "—";
+      if (row.isolation_mode === "rule")
+        return `rule: ${row.isolation_rule_name || "?"}`;
+      if (row.isolation_mode === "no-network") return "no network";
+      return row.isolation_mode === "none" ? "none" : "—";
+    },
+    isoColor(row) {
+      const checks = row.checks || [];
+      const bad = checks.some(
+        (c) => c.id.startsWith("isolation_") && c.status !== "pass",
+      );
+      if (bad) return "negative";
+      return checks.filter((c) => c.id.startsWith("isolation_")).length
+        ? "positive"
+        : "grey-7";
     },
     async toggle(row, val) {
       try {
