@@ -1,9 +1,10 @@
 <template>
-  <q-dialog ref="dialogRef" @hide="onDialogHide">
-    <q-card
-      class="q-dialog-plugin column no-wrap"
-      style="width: 95vw; max-width: 1600px; max-height: 85vh; overflow: auto"
-    >
+  <q-dialog
+    ref="dialogRef"
+    :maximized="$q.screen.lt.lg"
+    @hide="onDialogHide"
+  >
+    <q-card class="bk-logcard column no-wrap">
       <q-bar style="flex: 0 0 auto">
         Backup log — {{ title }} (run {{ runId }})
         <span v-if="timeout" class="q-ml-md text-caption bk-muted"
@@ -22,16 +23,14 @@
       </q-bar>
       <q-card-section
         v-if="message"
-        class="q-pb-none text-weight-medium"
-        style="flex: 0 0 auto"
+        class="q-pb-none text-weight-medium bk-logsec"
         >{{ message }}</q-card-section
       >
-      <q-card-section v-if="summary" class="q-pb-none" style="flex: 0 0 auto">
+      <q-card-section v-if="summary" class="q-pb-none bk-logsec">
         <BackupRunSummary :summary="summary" />
       </q-card-section>
       <q-card-section
-        class="column no-wrap"
-        style="flex: 1 1 auto; min-height: 0"
+        class="column no-wrap bk-logsec bk-logsec--fill"
       >
         <q-inner-loading :showing="loading" />
         <BackupLogView
@@ -117,3 +116,43 @@ export default {
 </script>
 
 <style lang="sass" src="./backupForm.sass"></style>
+<style lang="sass">
+// The dialog is sized here, not inline: Quasar's `.q-dialog__inner--minimized > div`
+// (max-width 560px) and `.q-dialog-plugin` would otherwise win and leave a narrow box.
+.bk-logcard
+  box-sizing: border-box
+  width: 96vw !important
+  max-width: 1800px !important
+  height: 90vh !important
+  max-height: 90vh !important
+  overflow: hidden
+  border: 1px solid rgba(128, 128, 128, 0.35)
+  .bk-logsec
+    flex: 0 0 auto
+    width: 100%
+    max-width: none
+    box-sizing: border-box
+  .bk-logsec--fill
+    flex: 1 1 auto
+    min-height: 0
+    padding: 8px 12px
+  .bk-logview
+    width: 100%
+    max-width: none
+    align-self: stretch
+  .bk-logbody
+    width: 100%
+    box-sizing: border-box
+    line-height: 1.5
+    padding: 8px 12px
+    background: rgba(128, 128, 128, 0.08)
+    border: 1px solid rgba(128, 128, 128, 0.25)
+    border-radius: 4px
+// maximized (viewport < 1200px): the whole screen
+.q-dialog__inner--maximized > .bk-logcard
+  width: 100vw !important
+  max-width: none !important
+  height: 100vh !important
+  max-height: 100vh !important
+  border: 0
+</style>

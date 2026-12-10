@@ -530,8 +530,12 @@ export default {
 <style lang="sass">
 .bk-logview
   min-height: 0
+  width: 100%
+  align-self: stretch
 .bk-logbody
-  font-family: monospace
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace
+  width: 100%
+  box-sizing: border-box
   font-size: 12px
   flex: 1 1 auto
   min-height: 120px
