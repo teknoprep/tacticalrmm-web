@@ -46,6 +46,10 @@
           label="Hosts"
           @click="step = 1"
         />
+        <div class="text-caption bk-muted q-mt-xs">
+          Size is the logical size of everything in the snapshot; Added is what
+          this snapshot newly wrote (deduplicated).
+        </div>
         <q-table
           dense
           flat
@@ -64,7 +68,14 @@
             >
           </template>
           <template v-slot:body-cell-size="props">
-            <q-td :props="props">{{ humanBytes(props.row.size) }}</q-td>
+            <q-td :props="props" class="text-no-wrap">{{
+              sizeText(props.row)
+            }}</q-td>
+          </template>
+          <template v-slot:body-cell-added="props">
+            <q-td :props="props" class="text-no-wrap">{{
+              humanBytes(props.row.added)
+            }}</q-td>
           </template>
         </q-table>
       </q-card-section>
@@ -314,8 +325,12 @@ export default {
       },
       { name: "type", label: "Type", field: "id", align: "left" },
       { name: "size", label: "Size", field: "size", align: "right" },
+      { name: "added", label: "Added", field: "added", align: "right" },
     ];
     const kindOf = (s) => ((s.tags || []).includes("image") ? "image" : "file");
+    // logical size; an image snapshot with no known size says "image", never 0 B
+    const sizeText = (s) =>
+      s.size == null && kindOf(s) === "image" ? "image" : humanBytes(s.size);
 
     // dispatch a browse op, poll until done; resolves to the final result object or null
     async function run(body) {
@@ -671,6 +686,7 @@ export default {
       snapCols,
       kindOf,
       humanBytes,
+      sizeText,
       loadSnapshots,
       openSnapshot,
       onLazyLoad,

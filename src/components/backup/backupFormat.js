@@ -10,6 +10,9 @@ export function timeoutText(m) {
 }
 
 export function humanBytes(n) {
+  // unknown (null/undefined/NaN) is a dash, never "0 B"; a real 0 stays "0 B"
+  if (n === null || n === undefined || n === "" || Number.isNaN(Number(n)))
+    return "—";
   const v = Number(n) || 0;
   if (v < 1024) return `${v} B`;
   const units = ["KB", "MB", "GB", "TB", "PB"];
