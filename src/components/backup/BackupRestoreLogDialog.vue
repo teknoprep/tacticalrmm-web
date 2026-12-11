@@ -1,5 +1,5 @@
 <template>
-  <q-dialog ref="dialogRef" @hide="onDialogHide">
+  <q-dialog ref="dialogRef" class="bk-wide-dialog" @hide="onDialogHide">
     <q-card
       class="q-dialog-plugin"
       style="

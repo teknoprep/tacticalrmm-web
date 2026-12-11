@@ -76,3 +76,13 @@
 .bk-chips
   white-space: normal !important
   max-width: 280px
+
+// Quasar's dialog plugin renders a component root as `.q-dialog__inner > div` and caps that div at
+// 560px (and its height at 100vh - 48px). A custom dialog whose root is its own <q-dialog> IS that
+// div, so a wide card is clipped to 560px unless the wrapper itself is released.
+.q-dialog__inner--minimized > .bk-wide-dialog
+  max-width: none !important
+  max-height: none !important
+  width: auto !important
+  height: auto !important
+  overflow: visible !important

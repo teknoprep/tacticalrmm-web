@@ -1,5 +1,10 @@
 <template>
-  <q-dialog ref="dialogRef" :maximized="$q.screen.lt.lg" @hide="onDialogHide">
+  <q-dialog
+    ref="dialogRef"
+    class="bk-wide-dialog"
+    :maximized="$q.screen.lt.lg"
+    @hide="onDialogHide"
+  >
     <q-card class="bk-logcard column no-wrap">
       <q-bar style="flex: 0 0 auto">
         Backup log — {{ title }} (run {{ runId }})
