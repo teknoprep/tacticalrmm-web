@@ -510,7 +510,11 @@ export default {
   align-self: stretch
 .bk-logbody
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace
-  width: 100%
+  // never let a global rule (or a flex shrink) squeeze the log: a bare <pre> in a column
+  // flex container took a 320px max-width from an unrelated component's class and rendered at 17%
+  width: 100% !important
+  max-width: none !important
+  min-width: 0
   box-sizing: border-box
   font-size: 12px
   flex: 1 1 auto
@@ -524,6 +528,7 @@ export default {
   white-space: pre-wrap
   word-break: break-word
   overflow-x: hidden
+  max-width: none !important
 .bk-nowrap
   white-space: pre
 .bk-live .q-icon

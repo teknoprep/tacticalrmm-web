@@ -125,17 +125,17 @@
               </q-td>
             </template>
             <template v-slot:body-cell-expected="props">
-              <q-td :props="props" class="bk-wrap">{{
+              <q-td :props="props" class="bk-cellwrap">{{
                 text(props.row.expected)
               }}</q-td>
             </template>
             <template v-slot:body-cell-observed="props">
-              <q-td :props="props" class="bk-wrap">{{
+              <q-td :props="props" class="bk-cellwrap">{{
                 text(props.row.observed)
               }}</q-td>
             </template>
             <template v-slot:body-cell-evidence="props">
-              <q-td :props="props" class="bk-wrap">
+              <q-td :props="props" class="bk-cellwrap">
                 <div class="row no-wrap items-start">
                   <span class="col">{{ text(props.row.evidence) }}</span>
                   <q-btn
@@ -220,7 +220,7 @@
               </div>
               <div
                 v-else-if="run.ai_findings"
-                class="bk-wrap"
+                class="bk-cellwrap"
                 style="max-width: none"
               >
                 {{ run.ai_findings }}
@@ -486,7 +486,7 @@ export default {
 </script>
 
 <style lang="sass">
-.bk-wrap
+.bk-cellwrap
   white-space: pre-wrap !important
   word-break: break-word
   font-family: monospace
