@@ -110,8 +110,8 @@
         </span>
       </div>
       <q-linear-progress
-        v-if="prog.pct != null"
-        :value="prog.pct / 100"
+        v-if="pctLive != null"
+        :value="pctLive / 100"
         :color="prog.stalled ? 'negative' : 'primary'"
         track-color="grey-4"
         rounded
@@ -125,15 +125,14 @@
         size="6px"
       />
       <div class="row q-gutter-x-md text-caption bk-muted q-mt-xs">
-        <span v-if="prog.pct != null">{{ prog.pct }}%</span>
+        <span v-if="pctLive != null">{{ pctLive }}%</span>
         <span v-if="prog.done != null"
-          >{{ humanBytes(prog.done)
+          >{{ humanBytes(tp && tp.done != null ? tp.done : prog.done)
           }}<template v-if="prog.total">
             / {{ humanBytes(prog.total) }}</template
           ></span
         >
-        <span v-if="speedText">{{ speedText }}</span>
-        <span v-if="etaLine">ETA {{ etaLine }}</span>
+        <span v-if="line">{{ line }}</span>
         <span v-if="prog.files != null">{{ prog.files }} files</span>
       </div>
     </div>
@@ -157,12 +156,8 @@ import {
   onBeforeUnmount,
 } from "vue";
 import { useQuasar, copyToClipboard } from "quasar";
-import {
-  humanBytes,
-  etaText,
-  humanSpeed,
-  progressView,
-} from "@/components/backup/backupFormat";
+import { humanBytes, progressView } from "@/components/backup/backupFormat";
+import { useThroughput } from "@/components/backup/backupThroughput";
 
 const POLL_MS = 5000;
 const MAX_LIVE_MS = 60 * 60 * 1000;
@@ -213,8 +208,9 @@ export default {
     const mode = ref(props.stream ? "stream" : "poll");
     const prog = ref(null);
     const progAt = ref(0);
-    const speed = ref(null);
-    let sample = null;
+    const progRaw = ref(null); // the latest raw progress fields, for the live throughput
+    const { tp, line } = useThroughput(() => progRaw.value);
+    const pctLive = computed(() => (tp.value ? tp.value.pct : prog.value?.pct));
     let abort = null;
     let reconnectTimer = null;
     let streamFails = 0;
@@ -238,15 +234,6 @@ export default {
         ? `no update for ${s} s`
         : `updated ${s < 2 ? "just now" : `${s} s ago`}`;
     });
-    const speedText = computed(() => humanSpeed(speed.value));
-    const etaLine = computed(() => {
-      const p = prog.value;
-      if (!p) return "";
-      if (p.eta != null) return etaText(p.eta);
-      if (speed.value && p.total && p.done != null)
-        return etaText((p.total - p.done) / speed.value);
-      return "";
-    });
     const updatedText = computed(() => {
       if (mode.value === "stream" && prog.value && showProgress.value)
         return ageLine.value;
@@ -261,21 +248,7 @@ export default {
       if (!p) return;
       const v = progressView(p);
       const t = Date.now();
-      if (
-        v.done != null &&
-        sample &&
-        v.done > sample.done &&
-        t - sample.at >= 500
-      ) {
-        const inst = ((v.done - sample.done) / (t - sample.at)) * 1000;
-        speed.value =
-          speed.value == null ? inst : speed.value * 0.7 + inst * 0.3; // smoothed
-      } else if (v.done == null || (sample && v.done < sample.done)) {
-        speed.value = null; // a new phase
-      }
-      if (v.done != null && (!sample || v.done !== sample.done))
-        sample = { done: v.done, at: t };
-      if (v.done == null) sample = null;
+      progRaw.value = p;
       prog.value = v;
       progAt.value = t;
       now.value = t;
@@ -316,6 +289,7 @@ export default {
         onDone(d) {
           ended = true;
           prog.value = null;
+          progRaw.value = null;
           emit("update", { status: d.status, message: d.message });
           // one last plain read: the summary, and any tail the stream did not carry
           autoRefresh.value = false;
@@ -413,6 +387,7 @@ export default {
         state.value = "finished";
         autoRefresh.value = false;
         prog.value = null;
+        progRaw.value = null;
         stop();
         return;
       }
@@ -513,8 +488,9 @@ export default {
       prog,
       showProgress,
       ageLine,
-      speedText,
-      etaLine,
+      tp,
+      line,
+      pctLive,
       humanBytes,
       updatedText,
       refresh,

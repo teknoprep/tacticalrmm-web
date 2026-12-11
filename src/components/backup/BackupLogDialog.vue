@@ -18,6 +18,12 @@
           text-color="white"
           :label="run.status"
         />
+        <span
+          v-if="liveLine && isActive"
+          class="q-ml-md text-caption bk-muted ellipsis"
+          :title="liveLine"
+          >{{ liveLine }}</span
+        >
         <q-space />
         <BackupStopButton :run="run" class="q-mr-sm" @stopped="onStopped" />
         <q-btn dense flat icon="close" v-close-popup />
@@ -46,7 +52,8 @@
 </template>
 
 <script>
-import { ref } from "vue";
+import { ref, computed } from "vue";
+import { useThroughput } from "@/components/backup/backupThroughput";
 import { useDialogPluginComponent } from "quasar";
 import { timeoutText, runColor } from "@/components/backup/backupFormat";
 import { fetchBackupRunLog, streamBackupRunLog } from "@/api/backup";
@@ -75,7 +82,14 @@ export default {
     // live log: server-sent events (the view falls back to the fetcher when the stream fails)
     const stream = (offset, handlers, signal) =>
       streamBackupRunLog(props.runId, offset, handlers, signal);
+    // target · speed now · average · ETA in the header; ticks between the runner's samples
+    const progress = ref(null);
+    const { line: liveLine } = useThroughput(() => progress.value);
+    const isActive = computed(() =>
+      ["pending", "dispatched", "running"].includes(run.value.status),
+    );
     function onUpdate(d) {
+      if (d.progress) progress.value = d.progress;
       if ("message" in d) message.value = d.message;
       if ("timeout_minutes" in d)
         timeout.value = timeoutText(d.timeout_minutes);
@@ -105,6 +119,8 @@ export default {
       runColor,
       onStopped,
       onUpdate,
+      liveLine,
+      isActive,
       message,
       summary,
       timeout,

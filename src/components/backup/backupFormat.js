@@ -292,6 +292,9 @@ export function progressView(p) {
     total: p.progress_bytes_total,
     eta: p.progress_eta_seconds,
     files: p.progress_files_done,
+    speed: p.progress_speed_bps,
+    avg: p.progress_avg_bps,
+    target: p.progress_target || "",
     age: p.log_age_seconds,
     stalled: !!p.stalled,
   };
