@@ -8,38 +8,36 @@
     }"
   >
     <template v-if="isCollapsible">
-      <button
-        type="button"
-        class="pi-note-head"
-        :aria-expanded="expanded"
-        @click="expanded = !expanded"
-      >
-        <span class="pi-note-first">{{ firstLine }}</span>
-        <span class="pi-note-more">{{ expanded ? "Show less" : moreLabel }}</span>
-        <svg
-          class="pi-note-chevron"
-          :class="{ 'pi-note-chevron--open': expanded }"
-          viewBox="0 0 16 16"
-          width="13"
-          height="13"
-          aria-hidden="true"
+      <div class="pi-note-head-row">
+        <button
+          type="button"
+          class="pi-note-head"
+          :aria-expanded="expanded"
+          @click="expanded = !expanded"
         >
-          <path
-            d="M6 3.5L10.5 8 6 12.5"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
-      <div v-if="expanded" class="pi-note-expand">
-        <div class="pi-note-body-tools">
-          <button type="button" class="pi-note-copy" @click="copy">Copy</button>
-        </div>
-        <pre class="pi-note-body">{{ restText }}</pre>
+          <span class="pi-note-first">{{ firstLine }}</span>
+          <span class="pi-note-more">{{ expanded ? "Show less" : moreLabel }}</span>
+          <svg
+            class="pi-note-chevron"
+            :class="{ 'pi-note-chevron--open': expanded }"
+            viewBox="0 0 16 16"
+            width="13"
+            height="13"
+            aria-hidden="true"
+          >
+            <path
+              d="M6 3.5L10.5 8 6 12.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+        <button type="button" class="pi-note-copy" @click="copy">Copy</button>
       </div>
+      <pre v-if="expanded" class="pi-note-body">{{ restText }}</pre>
     </template>
     <template v-else>{{ text }}</template>
   </div>
@@ -94,11 +92,17 @@ function copy() {
 .pi-note--important {
   color: var(--warn);
 }
+.pi-note-head-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .pi-note-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
+  flex: 1 1 auto;
   min-width: 0;
   padding: 2px 0;
   margin: 0;
@@ -140,15 +144,8 @@ function copy() {
 .pi-note-chevron--open {
   transform: rotate(90deg);
 }
-.pi-note-expand {
-  margin: 6px 0 2px;
-}
-.pi-note-body-tools {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 4px;
-}
 .pi-note-copy {
+  flex: none;
   padding: 2px 8px;
   background: none;
   border: 1px solid var(--l2);
@@ -163,7 +160,7 @@ function copy() {
   background: var(--bg-2);
 }
 .pi-note-body {
-  margin: 0;
+  margin: 6px 0 2px;
   padding: 10px 12px;
   background: var(--bg-2);
   border: 1px solid var(--l2);
