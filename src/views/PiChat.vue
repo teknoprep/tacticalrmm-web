@@ -1,7 +1,7 @@
 <template>
-  <div ref="root" class="pichat bg-grey-10 text-white">
+  <div ref="root" class="pichat">
     <!-- toolbar -->
-    <q-toolbar class="bg-grey-9 text-white q-px-sm pi-toolbar">
+    <q-toolbar class="q-px-sm pi-toolbar">
       <!-- On a phone (the installed app, or any narrow screen) there is no window to close:
            this is how you get back to the inbox. -->
       <q-btn
@@ -84,6 +84,30 @@
                 />
               </q-item-section>
             </q-item>
+            <q-item v-if="judgeModeAllowed" dense>
+              <q-item-section>
+                <q-item-label>Judge (admin)</q-item-label>
+                <q-item-label caption>
+                  Advisory: a refusal becomes a card you can overrule. Strict: a refusal is final.
+                  Off: no review. Anyone can type /go &lt;system&gt; for a 2-hour standing grant.
+                </q-item-label>
+                <q-btn-toggle
+                  v-model="judgeMode"
+                  class="q-mt-xs"
+                  dense
+                  no-caps
+                  unelevated
+                  size="sm"
+                  toggle-color="primary"
+                  :options="[
+                    { label: 'Advisory', value: 'advisory' },
+                    { label: 'Strict', value: 'strict' },
+                    { label: 'Off', value: 'off' },
+                  ]"
+                  @update:model-value="sendJudgeMode"
+                />
+              </q-item-section>
+            </q-item>
             <q-item v-if="isDecision && autototpAllowed" tag="label" dense>
               <q-item-section>
                 <q-item-label>Auto-TOTP</q-item-label>
@@ -115,20 +139,27 @@
                 />
               </q-item-section>
             </q-item>
-            <q-item v-if="mutateAllowed" tag="label" dense>
+            <q-item v-if="mutateAllowed" dense>
               <q-item-section>
-                <q-item-label>{{ readOnly ? "Read-only (devices)" : "Write mode (devices)" }}</q-item-label>
+                <q-item-label>Write mode: {{ writeTierLabel(writeTier) }}</q-item-label>
                 <q-item-label caption>
-                  Write mode lets Pi apply changes on the machines; each action still asks
-                  unless Auto-approve is on
+                  Off = read-only. Temp = scripts and staging under temp locations only.
+                  Config = config changes and software installs, customer data untouched.
+                  Full = anything reversible. Each action still asks unless Auto-approve is on.
                 </q-item-label>
               </q-item-section>
               <q-item-section side>
-                <q-toggle
-                  :model-value="!readOnly"
+                <q-btn-toggle
+                  :model-value="writeTier"
+                  :options="writeTierOptions"
                   dense
-                  color="deep-orange"
-                  @update:model-value="(v) => setReadonly(!v)"
+                  unelevated
+                  no-caps
+                  color="grey-8"
+                  text-color="grey-4"
+                  toggle-color="deep-orange"
+                  toggle-text-color="white"
+                  @update:model-value="(v) => setWriteTier(v)"
                 />
               </q-item-section>
             </q-item>
@@ -141,13 +172,16 @@
 
             <q-separator dark class="q-my-sm" />
             <q-item-label header class="text-grey-5">Session</q-item-label>
-            <!-- Mobile only: keep the session running while this phone is in the background
-                 (auto-on when the phone drives; this is the manual switch). -->
-            <q-item v-if="isPhone" tag="label" dense :disable="!isDriver">
+            <!-- Keep the session running with no window attached. The phone app also turns
+                 this on by itself whenever it drives (a backgrounded phone drops its socket);
+                 on desktop it is the manual switch to carry on after closing the tab. -->
+            <q-item tag="label" dense :disable="!isDriver">
               <q-item-section avatar><q-icon name="push_pin" /></q-item-section>
               <q-item-section>
                 <q-item-label>Pin session</q-item-label>
-                <q-item-label caption>Keep running while this phone is in the background</q-item-label>
+                <q-item-label caption>
+                  {{ isPhone ? "Keep running while this phone is in the background" : "Keep running even if this window closes" }}
+                </q-item-label>
               </q-item-section>
               <q-item-section side>
                 <q-toggle :model-value="pinned" dense :disable="!isDriver || !connected" @update:model-value="setPin" />
@@ -322,104 +356,156 @@
         </q-tooltip>
       </q-input>
       <!-- Running cost meter. Rendered only when the role carries can_view_ai_cost
-           (or superuser); the server withholds the data entirely otherwise. -->
-      <q-chip
+           (or superuser); the server withholds the data entirely otherwise.
+           CLICK opens the box and it STAYS OPEN (a hover tooltip kept closing while it was
+           being read); click elsewhere or press Esc to dismiss it. -->
+      <q-btn
         v-if="costVisible"
+        flat
         dense
-        square
-        :color="costColor"
-        text-color="white"
-        icon="payments"
-        class="q-mr-sm"
+        no-caps
+        class="pi-cost-chip q-mr-sm"
+        :class="costTone"
+        aria-label="Conversation cost, time and usage"
         data-test="ai-cost-meter"
       >
-        <span v-if="pricingKnown">{{ fmtMoney(sessionCost) }}</span>
-        <span v-else>&mdash;</span>
-        <span v-if="contextWindow" class="q-ml-xs text-caption">
+        <q-icon name="payments" size="15px" class="pi-cost-chip-icon" />
+        <span class="pi-cost-chip-amount">{{ fmtMoney(sessionCost) }}</span>
+        <span v-if="!pricingKnown" class="pi-cost-chip-star" aria-hidden="true">*</span>
+        <span v-if="contextWindow" class="pi-cost-chip-ctx">
           &middot; {{ contextPct }}%
         </span>
-        <q-tooltip anchor="bottom middle" self="top middle" max-width="420px">
-          <div class="text-weight-bold q-mb-xs">This conversation</div>
-          <div v-if="!pricingKnown" class="text-orange-4 q-mb-xs">
-            One of the models in use has no published pricing, so cost cannot be
-            calculated. Totals below are incomplete.
-          </div>
-          <div>
-            Total: <b>{{ fmtMoney(sessionCost) }}</b>
-            &middot; {{ costTurns }} turns
-            &middot; <b>{{ fmtMoney(costPerTurn) }}/turn</b>
-          </div>
-          <div>Last turn: {{ fmtMoney(lastTurnCost) }}</div>
-          <!-- DESKTOP WORK. Driving the Operator desktop has no separate line on a provider
-               bill: its cost IS the turns it consumed (every desktop action is a model call
-               that re-reads the whole conversation, and a flaky one retries). So it is shown
-               as a subset of the total, not as an extra charge. -->
-          <div v-if="costDesktop && costDesktop.calls" class="q-mt-xs">
-            <q-icon name="desktop_windows" size="14px" />
-            Desktop actions: <b>{{ costDesktop.calls }}</b>
-            &middot; {{ fmtMoney(costDesktop.cost) }}
-            <div class="text-grey-4" style="font-size: 11px">
-              {{ costDesktop.turns }} turn{{ costDesktop.turns === 1 ? "" : "s" }} driving the screen.
-              A desktop action costs nothing by itself — it costs the conversation turn that
-              requests it, and every later turn re-reads the result.
+        <q-menu
+          anchor="bottom right"
+          self="top right"
+          :offset="[0, 8]"
+          class="pi-cost-menu"
+          data-test="ai-cost-box"
+        >
+          <div class="pi-cost-pop" @click.stop>
+            <div class="pi-cost-head">
+              <span class="pi-cost-title">This conversation</span>
+              <span class="pi-cost-total">{{ fmtMoney(sessionCost) }}</span>
+            </div>
+            <div v-if="!pricingKnown" class="pi-cost-note pi-cost-warn">
+              * One of the models in use has no published pricing (for example an
+              open-weight model). The total is what we can price, so the real figure may be
+              higher - never lower.
+            </div>
+            <div class="pi-cost-line">
+              <span>Total</span>
+              <b>
+                {{ fmtMoney(sessionCost) }} &middot; {{ costTurns }} turn{{ costTurns === 1 ? "" : "s" }}
+                &middot; {{ fmtMoney(costPerTurn) }}/turn
+              </b>
+            </div>
+            <div class="pi-cost-line">
+              <span>Last turn</span>
+              <b>{{ fmtMoney(lastTurnCost) }}</b>
+            </div>
+
+            <!-- TIME: how long the AI actually worked on this chat, versus a rough human
+                 comparison. AI time is measured from each prompt to the end of its run
+                 (the bridge stamps ms on every run_cost); human time is an estimate and
+                 says so. -->
+            <div class="pi-cost-sec">
+              <div class="pi-cost-h">Time</div>
+              <div class="pi-cost-line">
+                <span>AI working time</span>
+                <b data-test="ai-work-time">{{ aiWorkLabel }}</b>
+              </div>
+              <div class="pi-cost-line">
+                <span>Est. human work time</span>
+                <b data-test="ai-human-time">{{ humanWorkLabel }}</b>
+              </div>
+              <div class="pi-cost-note">
+                AI working time is measured from each prompt to the end of its
+                run{{ streaming ? ", including the run in progress" : "" }}.
+                Est. human time is a rough comparison: 1.5 min per tool step plus 1 min per
+                prompt or answer, and never less than the AI's own working time.
+              </div>
+            </div>
+
+            <!-- DESKTOP WORK. Driving the Operator desktop has no separate line on a provider
+                 bill: its cost IS the turns it consumed. -->
+            <div v-if="costDesktop && costDesktop.calls" class="pi-cost-sec">
+              <div class="pi-cost-line">
+                <span>
+                  <q-icon name="desktop_windows" size="13px" />
+                  Desktop actions
+                </span>
+                <b>{{ costDesktop.calls }} &middot; {{ fmtMoney(costDesktop.cost) }}</b>
+              </div>
+              <div class="pi-cost-note">
+                {{ costDesktop.turns }} turn{{ costDesktop.turns === 1 ? "" : "s" }} driving the screen.
+                A desktop action costs nothing by itself — it costs the conversation turn that
+                requests it, and every later turn re-reads the result.
+              </div>
+            </div>
+
+            <!-- The meter above is THIS conversation only: a new chat starts at $0.00 even
+                 on a device that has spent hundreds. The lifetime figure is what billing
+                 cares about, so it is kept here rather than dropped. -->
+            <div v-if="windowCost !== null" class="pi-cost-line pi-cost-sec">
+              <span>{{ windowScope === "ticket" ? "This ticket, all chats" : "This device, all chats" }}</span>
+              <b>{{ fmtMoney(windowCost) }} &middot; {{ windowTurns }} turn{{ windowTurns === 1 ? "" : "s" }}</b>
+            </div>
+
+            <!-- Where the money went. cacheWrite/cacheRead usually dominate, which is
+                 invisible in a single total. -->
+            <template v-if="costSpend">
+              <div class="pi-cost-sec">
+                <div class="pi-cost-h">Where it went</div>
+                <div class="pi-cost-line"><span>Cache write</span><b>{{ fmtMoney(costSpend.cacheWrite) }}</b></div>
+                <div class="pi-cost-line"><span>Cache read</span><b>{{ fmtMoney(costSpend.cacheRead) }}</b></div>
+                <div class="pi-cost-line"><span>Output</span><b>{{ fmtMoney(costSpend.output) }}</b></div>
+                <div class="pi-cost-line"><span>Input</span><b>{{ fmtMoney(costSpend.input) }}</b></div>
+              </div>
+            </template>
+
+            <template v-if="costByRole.length">
+              <div class="pi-cost-sec">
+                <div class="pi-cost-h">By role (since this window opened)</div>
+                <div v-for="br in costByRole" :key="br.role + br.model" class="pi-cost-line">
+                  <span>{{ br.role }} &middot; {{ String(br.model).split("/").pop() }}</span>
+                  <b>{{ br.turns }} turn{{ br.turns === 1 ? "" : "s" }} &middot; {{ fmtMoney(br.cost) }}</b>
+                </div>
+              </div>
+            </template>
+            <template v-if="costByModel.length > 1">
+              <div class="pi-cost-sec">
+                <div class="pi-cost-h">By model</div>
+                <div v-for="bm in costByModel" :key="bm.model" class="pi-cost-line">
+                  <span>{{ bm.model }}</span>
+                  <b>{{ bm.turns }} turns &middot; {{ fmtMoney(bm.cost) }} ({{ fmtMoney(bm.cost_per_turn) }}/turn)</b>
+                </div>
+                <div v-if="modelSwitches > 0" class="pi-cost-note pi-cost-warn">
+                  {{ modelSwitches }} model switch{{ modelSwitches === 1 ? "" : "es" }} &mdash;
+                  {{ fmtMoney(switchSpend) }} of that was re-caching this conversation into
+                  another model. Prefer a new chat over switching mid-conversation.
+                </div>
+              </div>
+            </template>
+
+            <div class="pi-cost-sec">
+              <div class="pi-cost-h">Tokens</div>
+              <div class="pi-cost-note">
+                in {{ fmtTokens(costTokens.input) }} &middot; out
+                {{ fmtTokens(costTokens.output) }} &middot; cache-read
+                {{ fmtTokens(costTokens.cacheRead) }} &middot; cache-write
+                {{ fmtTokens(costTokens.cacheWrite) }}
+              </div>
+              <div v-if="contextWindow" class="pi-cost-line">
+                <span>Context</span>
+                <b>{{ fmtTokens(contextTokens) }} / {{ fmtTokens(contextWindow) }} ({{ contextPct }}%)</b>
+              </div>
+              <div v-if="contextPct >= 80" class="pi-cost-note pi-cost-warn">
+                Context is nearly full &mdash; Compact to keep working in this chat.
+              </div>
             </div>
           </div>
-
-          <!-- The meter above is THIS conversation only: a new chat starts at $0.00 even
-               on a device that has spent hundreds. The lifetime figure is what billing
-               cares about, so it is kept here rather than dropped. -->
-          <div v-if="windowCost !== null" class="text-grey-4 q-mt-xs">
-            {{ windowScope === "ticket" ? "This ticket" : "This device" }}, all chats:
-            <b>{{ fmtMoney(windowCost) }}</b>
-            &middot; {{ windowTurns }} turns
-          </div>
-
-          <!-- Where the money went. cacheWrite/cacheRead usually dominate, which is
-               invisible in a single total. -->
-          <template v-if="costSpend">
-            <div class="text-weight-bold q-mt-sm">Where it went</div>
-            <div>Cache write: {{ fmtMoney(costSpend.cacheWrite) }}</div>
-            <div>Cache read: {{ fmtMoney(costSpend.cacheRead) }}</div>
-            <div>Output: {{ fmtMoney(costSpend.output) }}</div>
-            <div>Input: {{ fmtMoney(costSpend.input) }}</div>
-          </template>
-
-          <template v-if="costByRole.length">
-            <div class="text-weight-bold q-mt-sm">By role (since this window opened)</div>
-            <div v-for="br in costByRole" :key="br.role + br.model">
-              {{ br.role }} &middot; {{ String(br.model).split("/").pop() }} &middot;
-              {{ br.turns }} turn{{ br.turns === 1 ? "" : "s" }} &middot; {{ fmtMoney(br.cost) }}
-            </div>
-          </template>
-          <template v-if="costByModel.length > 1">
-            <div class="text-weight-bold q-mt-sm">By model</div>
-            <div v-for="bm in costByModel" :key="bm.model">
-              {{ bm.model }} &middot; {{ bm.turns }} turns &middot;
-              {{ fmtMoney(bm.cost) }} ({{ fmtMoney(bm.cost_per_turn) }}/turn)
-            </div>
-            <div v-if="modelSwitches > 0" class="text-orange-4 q-mt-xs">
-              {{ modelSwitches }} model switch{{ modelSwitches === 1 ? "" : "es" }} &mdash;
-              {{ fmtMoney(switchSpend) }} of that was re-caching this conversation into
-              another model. Prefer a new chat over switching mid-conversation.
-            </div>
-          </template>
-
-          <div class="text-weight-bold q-mt-sm">Tokens</div>
-          <div>
-            in {{ fmtTokens(costTokens.input) }} &middot; out
-            {{ fmtTokens(costTokens.output) }} &middot; cache-read
-            {{ fmtTokens(costTokens.cacheRead) }} &middot; cache-write
-            {{ fmtTokens(costTokens.cacheWrite) }}
-          </div>
-          <div v-if="contextWindow">
-            Context: {{ fmtTokens(contextTokens) }} / {{ fmtTokens(contextWindow) }}
-            ({{ contextPct }}%)
-          </div>
-          <div v-if="contextPct >= 80" class="text-orange-4 q-mt-xs">
-            Context is nearly full &mdash; Compact to keep working in this chat.
-          </div>
-        </q-tooltip>
-      </q-chip>
+        </q-menu>
+      </q-btn>
       <q-select
         v-model="selectedTarget"
         :options="targetOptions"
@@ -485,6 +571,29 @@
           </div>
         </q-menu>
       </q-btn>
+      <!-- PEOPLE ON THIS WINDOW. Always in the bar: white "1" when you are the only one
+           here, RED with you + everyone else once anyone else is attached. Clicking opens
+           the Access dialog (who drives, who watches, seat grants, capabilities). -->
+      <q-btn
+        flat
+        dense
+        no-caps
+        :color="peopleHere > 1 ? 'red' : 'white'"
+        icon="person"
+        :label="String(peopleHere)"
+        class="q-mr-sm pi-people-btn"
+        data-test="pi-people"
+        aria-label="People on this window"
+        @click="accessDialog = true"
+      >
+        <q-badge
+          v-if="grantCount > 0"
+          floating
+          color="amber-8"
+          :label="grantCount"
+        />
+        <q-tooltip max-width="320px">{{ peopleTooltip }}</q-tooltip>
+      </q-btn>
       <!-- PROMPT QUEUE toggle. The panel itself (right of the chat, or over it on a narrow
            window) holds every queue control; this button only opens and closes it. -->
       <q-btn
@@ -519,26 +628,9 @@
     <div class="pi-body">
     <div class="pi-main">
     <!-- messages -->
-    <!-- SEAT BANNER. Only shown when it says something: someone else driving, or
-         someone asking for the seat. -->
-    <q-banner v-if="seatTaken" dense class="bg-blue-grey-9 text-grey-3 q-px-md">
-      <template #avatar><q-icon name="visibility" color="amber-6" /></template>
-      Read-only &mdash; <b>{{ presence.owner.display }}</b> is driving this session{{ presence.owner_connected ? '' : ' (disconnected; seat held)' }}.
-      <span v-if="presence.viewers && presence.viewers.length > 1" class="text-grey-5">
-        &middot; {{ presence.viewers.length }} watching
-      </span>
-      <template #action>
-        <q-btn dense flat no-caps size="sm" icon="group" label="Access" @click="accessDialog = true" />
-      </template>
-    </q-banner>
-    <q-banner v-else-if="presence && presence.viewers && presence.viewers.length > 1" dense class="bg-grey-9 text-grey-4 q-px-md">
-      <template #avatar><q-icon name="groups" color="light-green-6" /></template>
-      You are driving &middot; {{ presence.viewers.length - 1 }} other{{ presence.viewers.length > 2 ? 's' : '' }} watching read-only.
-      <span v-if="grantCount" class="text-amber-6">&middot; {{ grantCount }} waiting for the seat</span>
-      <template #action>
-        <q-btn dense flat no-caps size="sm" icon="group" :label="`Access (${roster.people.length})`" @click="accessDialog = true" />
-      </template>
-    </q-banner>
+    <!-- SEAT STATE lives in the toolbar's person button (peopleHere / peopleTooltip):
+         the old full-width seat banner was replaced by a person icon + count at the top.
+         The Access dialog behind it carries the full detail. -->
     <!-- WHAT THIS AUTOMATION IS ABOUT TO DO, BEFORE IT DOES IT.
 
          Owner's shape (2026-09-28): "when the tech get's take to the area where it works on things...
@@ -627,7 +719,7 @@
          user otherwise has no route back: taking over needs can_take_over_ai_session, and an
          admin driver's seat needs their consent). -->
     <q-dialog v-model="accessDialog">
-      <q-card style="min-width: 460px; max-width: 620px">
+      <q-card class="pi-card" style="min-width: 460px; max-width: 620px">
         <q-card-section class="text-subtitle1">Who has access to this session</q-card-section>
         <q-card-section class="q-pt-none q-gutter-sm">
           <div v-if="!roster.people.length" class="text-grey">Nobody has joined this session yet.</div>
@@ -763,32 +855,32 @@
          nothing auto-scrolls: what you are reading, selecting or copying stays exactly
          where it is, however much the AI writes underneath. See onTranscriptScroll(). -->
     <div ref="scrollArea" class="pi-messages q-pa-md" @scroll.passive="onTranscriptScroll">
-      <div v-for="(msg, i) in messages" :key="i" class="q-mb-md">
+      <!-- The transcript is grouped into rows (utils/transcriptGroups.js): user bubbles,
+           assistant text, "Thought for Ns", one work run per stretch of tool calls, cost
+           footers and notes. Grouping keeps the omp/Tern shape without changing what the
+           bridge sends. -->
+      <div class="pi-transcript">
+      <div v-for="g in groups" :key="g.key" class="pi-entry" :class="'pi-entry--' + g.kind">
         <!-- user -->
-        <div v-if="msg.role === 'user'" class="pi-user-row">
-          <!-- pi-text carries `white-space: pre-wrap`. Without it the browser collapses every
-               run of whitespace and drops newlines, so anything pasted in - a log extract, a
-               command, a list, an indented block - rendered as one unreadable paragraph the
-               instant it was sent, even though it looked right in the textarea. The assistant
-               bubble always had it; the user's own message did not. -->
+        <div v-if="g.kind === 'user'" class="pi-user-row">
           <div class="pi-user-wrap">
             <!-- Where it was typed matters when two surfaces drive one session: a message
                  that arrived from a phone should not read as if the person at the desk
                  sent it. -->
-            <div v-if="msg.via" class="text-caption text-grey-5 text-right q-mb-xs">
-              <q-icon name="person" size="14px" /> {{ msg.via }}
+            <div v-if="g.msg.via" class="text-caption text-grey-5 text-right q-mb-xs">
+              <q-icon name="person" size="14px" /> {{ g.msg.via }}
             </div>
-            <div v-else-if="msg.steered" class="text-caption text-grey-5 text-right q-mb-xs">
+            <div v-else-if="g.msg.steered" class="text-caption text-grey-5 text-right q-mb-xs">
               <q-icon name="alt_route" size="14px" /> steered into the running turn
             </div>
-            <div v-else-if="msg.queued" class="text-caption text-grey-5 text-right q-mb-xs">
-              <q-icon name="playlist_play" size="14px" /> {{ msg.queuedReply ? "answered in the queue" : "from the queue" }}
+            <div v-else-if="g.msg.queued" class="text-caption text-grey-5 text-right q-mb-xs">
+              <q-icon name="playlist_play" size="14px" /> {{ g.msg.queuedReply ? "answered in the queue" : "from the queue" }}
             </div>
             <!-- Attachments that went with this message. Thumbnails for images (click to
                  open full size) and a chip per text file - the file body itself is in the
                  model's copy of the turn, not in the bubble. -->
-            <div v-if="msg.files && msg.files.length" class="pi-attach-row row justify-end q-gutter-xs q-mb-xs">
-              <template v-for="(f, fi) in msg.files" :key="fi">
+            <div v-if="g.msg.files && g.msg.files.length" class="pi-attach-row row justify-end q-gutter-xs q-mb-xs">
+              <template v-for="(f, fi) in g.msg.files" :key="fi">
                 <img
                   v-if="f.preview"
                   :src="f.preview"
@@ -812,51 +904,50 @@
                 </q-chip>
               </template>
             </div>
-            <div v-if="msg.text" class="pi-bubble pi-user pi-text">{{ msg.text }}</div>
-          </div>
-        </div>
-        <!-- assistant -->
-        <div v-else-if="msg.role === 'assistant'" class="row justify-start">
-          <div class="pi-bubble pi-assistant">
-            <div v-if="msg.text" class="pi-text">{{ msg.text }}</div>
-            <!-- tool cards -->
-            <div
-              v-for="(tool, ti) in msg.tools"
-              :key="ti"
-              class="pi-tool q-mt-sm"
-            >
-              <div class="row items-center">
-                <q-icon
-                  :name="tool.isError ? 'error' : tool.done ? 'check_circle' : 'play_circle'"
-                  :color="tool.isError ? 'red' : tool.done ? 'green' : 'blue'"
-                  size="xs"
-                  class="q-mr-xs"
-                />
-                <!-- A readable title, not the raw tool id: "Running a command on the device:
-                     docker ps", with the raw name kept in the tooltip for diagnosis. -->
-                <span class="text-weight-medium" :title="tool.name">{{ tool.label || tool.name }}</span>
-                <span v-if="tool.detail" class="text-caption text-grey-5 q-ml-sm pi-tool-detail">
-                  {{ tool.detail }}
-                </span>
-              </div>
-              <pre v-if="tool.args" class="pi-args">{{ tool.args }}</pre>
-              <pre v-if="tool.result" class="pi-result">{{ tool.result }}</pre>
+            <!-- User text keeps its own line breaks (a pasted log or command) and folds
+                 past ~12 lines with a Show all toggle. -->
+            <div v-if="g.msg.text" class="pi-bubble pi-user">
+              <PiUserText :text="g.msg.text" />
             </div>
           </div>
         </div>
-        <!-- system/info -->
-        <!-- What this run cost: under the answer it paid for, left-aligned with it. -->
-        <div v-else-if="msg.cost" class="row justify-start" data-test="pi-run-cost">
-          <div class="text-caption text-green-4 pi-text pi-run-cost">{{ msg.text }}</div>
+        <!-- assistant answer: flat, full Markdown, no bubble -->
+        <div v-else-if="g.kind === 'answer'" class="pi-answer">
+          <PiMarkdown :source="g.text" :streaming="g.streaming" />
         </div>
-        <div v-else class="row justify-center">
-          <div class="text-caption text-grey-5 pi-text">{{ msg.text }}</div>
+        <!-- thinking (time only, never the raw reasoning) -->
+        <div v-else-if="g.kind === 'thinking'" class="pi-think-row">
+          <PiThinking
+            :seconds="g.seconds"
+            :active="g.active"
+            :started-at="g.startedAt"
+            :now="nowTick"
+          />
+        </div>
+        <!-- tool run (auto-collapses when the answer starts) -->
+        <PiWorkRun v-else-if="g.kind === 'run'" :run="g" :now="nowTick" />
+        <!-- what this run cost and how long it took, under the answer it paid for -->
+        <div v-else-if="g.kind === 'cost'" class="pi-cost-row" data-test="pi-run-cost">
+          <span v-if="g.ms" class="pi-cost-time">Worked for {{ formatDuration(g.ms) }}</span>
+          <span v-if="g.ms" class="pi-cost-sep">&middot;</span>
+          <span class="pi-cost-text">{{ costLine(g) }}</span>
+        </div>
+        <!-- system/info: auto-mode reports collapse to their first line; a short note stays a line -->
+        <PiNote
+          v-else-if="g.collapsible"
+          :text="g.text"
+          :collapsible="true"
+          :important="g.important"
+        />
+        <div v-else class="pi-note-row" :class="{ 'pi-note-row--important': g.important }">
+          {{ g.text }}
         </div>
       </div>
+      </div><!-- /pi-transcript -->
       <!-- Compacting indicator in the transcript flow, where eyes already are. Separate
            from the streaming row because compaction is not a turn - no stall watchdog,
            no Stop button, just an honest "this is running". -->
-      <div v-if="streaming" class="row items-center q-gutter-xs q-mt-xs">
+      <div v-if="streaming && (stalled || !liveProgress)" class="row items-center q-gutter-xs q-mt-xs pi-stream-status">
         <q-spinner-dots color="primary" />
         <span
           class="text-caption pi-working"
@@ -876,6 +967,22 @@
           no-caps
           @click="abort"
         />
+      </div>
+      <!-- THIS RUN, LIVE. Same line the run-cost footer will carry once the bridge sends
+           run_cost: the conversation meter's movement since the prompt went in, plus the
+           elapsed time, so "This run: $..." is on screen the whole time a run is going. -->
+      <div
+        v-if="streaming && costVisible"
+        class="pi-cost-row pi-live-cost"
+        data-test="pi-live-run-cost"
+      >
+        <span v-if="liveRunMs" class="pi-cost-time">
+          Working for {{ formatDuration(liveRunMs) || "0s" }}
+        </span>
+        <span v-if="liveRunMs" class="pi-cost-sep">&middot;</span>
+        <span class="pi-cost-text">
+          This run: {{ fmtMoney(liveRunDelta) }}{{ pricingKnown ? "" : " (some usage unpriced)" }}
+        </span>
       </div>
       <!-- HELD - shown only while the view is paused above the bottom. Sticky INSIDE the
            scroller, so it sits over the newest text without being part of the flow (and
@@ -903,7 +1010,7 @@
 
     <!-- multi-machine setup dialog -->
     <q-dialog v-model="machinesDialog">
-      <q-card dark class="bg-grey-9" style="width: 700px; max-width: 95vw">
+      <q-card dark class="pi-card" style="width: 700px; max-width: 95vw">
         <q-card-section class="row items-center q-pb-none">
           <q-icon name="lan" size="sm" class="q-mr-sm" />
           <div class="text-h6">Multi-machine mode</div>
@@ -986,7 +1093,7 @@
 
     <!-- Summarize & clear history: confirm before wiping the window. -->
     <q-dialog v-model="clearConfirm">
-      <q-card dark style="min-width: 480px; max-width: 90vw">
+      <q-card dark class="pi-card" style="min-width: 480px; max-width: 90vw">
         <q-card-section class="text-subtitle1">Summarize &amp; clear history?</q-card-section>
         <q-card-section class="text-grey-4 q-pt-none">
           Pi writes a short summary of everything so far, keeps working from it in this
@@ -1037,7 +1144,7 @@
          technician only. It is not a chat message: it is not stored and does not appear in the
          transcript. -->
     <q-dialog v-model="revealDialogOpen" persistent>
-      <q-card style="min-width: 420px; max-width: 90vw" data-test="pi-password-reveal">
+      <q-card class="pi-card" style="min-width: 420px; max-width: 90vw" data-test="pi-password-reveal">
         <q-card-section class="text-h6">New password for {{ revealed?.username }}</q-card-section>
         <q-card-section>
           <div class="text-weight-bold text-negative q-mb-sm">
@@ -1089,7 +1196,7 @@
 
     <!-- input -->
     <div
-      class="pi-composer bg-grey-9 q-pa-sm relative-position"
+      class="pi-composer q-pa-sm relative-position"
       :class="{ 'pi-drop-active': dragOver }"
       @dragenter.prevent="onDragEnter"
       @dragover.prevent
@@ -1134,7 +1241,7 @@
            here, so it can only offer what this role may actually use. A switch the role
            does not carry is still listed, greyed, with the reason - hiding it makes a
            permission look like a missing feature, and the tech asks the wrong question. -->
-      <div v-if="cmdMatches.length" class="pi-cmd-menu bg-grey-10">
+      <div v-if="cmdMatches.length" class="pi-cmd-menu">
         <div
           v-for="(c, i) in cmdMatches"
           :key="c.name"
@@ -1250,7 +1357,7 @@
 
     <!-- Full-size look at an attached image, from the transcript's own copy. -->
     <q-dialog v-model="previewOpen">
-      <q-card dark class="bg-grey-10">
+      <q-card dark class="pi-card">
         <q-card-section class="row items-center q-py-sm">
           <div class="text-subtitle2">{{ previewFile.name }}</div>
           <q-space />
@@ -1278,7 +1385,7 @@
          (queue_state frames); everything here is a request to it. -->
     <aside
       v-if="queueOpen"
-      class="pi-queue bg-grey-9"
+      class="pi-queue"
       :class="{ 'pi-queue--overlay': queueOverlay, 'pi-queue--resizing': queueResizing, 'pi-queue--live': compacting }"
       :style="{ width: queueWidth + 'px', flexBasis: queueWidth + 'px' }"
       data-test="pi-queue-panel"
@@ -1339,37 +1446,6 @@
            of a fixed-height column, so on a short window they ate all the height, the list got
            0px and nothing could be reached. The list keeps a floor and this body scrolls. -->
       <div class="pi-queue-body" data-test="pi-queue-body">
-      <!-- switches: one row, short labels; the detail is in tooltips -->
-      <div class="row items-center no-wrap q-px-sm q-pt-xs pi-queue-switches">
-        <q-toggle
-          :model-value="queueAuto"
-          color="green"
-          label="Auto-Next"
-          :disable="!connected"
-          data-test="pi-queue-auto"
-          @update:model-value="queueSetAuto"
-        >
-          <q-tooltip max-width="300px">
-            Send the next prompt as soon as the assistant finishes. Stops by itself when the
-            assistant asks you something, a turn fails, or you press Stop.
-          </q-tooltip>
-        </q-toggle>
-        <q-toggle
-          :model-value="queueAutoClear"
-          color="blue-grey-4"
-          label="Auto-clear"
-          :disable="!connected"
-          data-test="pi-queue-auto-clear"
-          @update:model-value="queueSetAutoClear"
-        >
-          <q-tooltip max-width="300px">
-            Drop each prompt from the list once it has run. Anything that failed, was
-            skipped, or asked you a question stays. On by default; turn it off and this
-            chat window remembers that.
-          </q-tooltip>
-        </q-toggle>
-      </div>
-
       <!-- QUESTIONS - what the assistant is waiting on you for. One card each, answered
            right here. A question raised while a queued item ran says which item; one
            raised in ordinary chat stands alone. -->
@@ -1772,10 +1848,65 @@
         </div>
       </div>
       </div><!-- /pi-queue-body -->
+      <!-- AUTO-NEXT / AUTO-CLEAR. Pinned at the BOTTOM of the panel, outside the scrolling
+           body so it stays there, and collapsed by default. The expanded state is kept in
+           this browser so it survives a refresh. -->
+      <div class="pi-queue-auto" data-test="pi-queue-auto-panel">
+        <button
+          type="button"
+          class="pi-queue-auto-head"
+          :aria-expanded="autoOpen"
+          data-test="pi-queue-auto-toggle"
+          @click="autoOpen = !autoOpen"
+        >
+          <q-icon name="tune" size="16px" />
+          <span class="pi-queue-auto-title">Auto</span>
+          <span class="pi-queue-auto-sum" :class="{ 'pi-queue-auto-sum--on': queueAuto }">
+            Next {{ queueAuto ? "on" : "off" }}
+          </span>
+          <span class="pi-queue-auto-sum" :class="{ 'pi-queue-auto-sum--on': queueAutoClear }">
+            Clear {{ queueAutoClear ? "on" : "off" }}
+          </span>
+          <q-space />
+          <q-icon :name="autoOpen ? 'expand_more' : 'expand_less'" size="18px" />
+        </button>
+        <div
+          v-if="autoOpen"
+          class="row items-center no-wrap q-px-sm q-pb-sm pi-queue-switches"
+        >
+          <q-toggle
+            :model-value="queueAuto"
+            color="green"
+            label="Auto-Next"
+            :disable="!connected"
+            data-test="pi-queue-auto"
+            @update:model-value="queueSetAuto"
+          >
+            <q-tooltip max-width="300px">
+              Send the next prompt as soon as the assistant finishes. Stops by itself when the
+              assistant asks you something, a turn fails, or you press Stop.
+            </q-tooltip>
+          </q-toggle>
+          <q-toggle
+            :model-value="queueAutoClear"
+            color="blue-grey-4"
+            label="Auto-clear"
+            :disable="!connected"
+            data-test="pi-queue-auto-clear"
+            @update:model-value="queueSetAutoClear"
+          >
+            <q-tooltip max-width="300px">
+              Drop each prompt from the list once it has run. Anything that failed, was
+              skipped, or asked you a question stays. On by default; turn it off and this
+              chat window remembers that.
+            </q-tooltip>
+          </q-toggle>
+        </div>
+      </div>
       <!-- HISTORY - the human's record of what this queue did. Newest first. It lives in
            the queue file and in queue_state frames only; the model never sees it. -->
       <q-dialog v-model="queueHistoryOpen">
-        <q-card dark class="bg-grey-9" style="width: 760px; max-width: 95vw; max-height: 85vh; display: flex; flex-direction: column">
+        <q-card dark class="pi-card" style="width: 760px; max-width: 95vw; max-height: 85vh; display: flex; flex-direction: column">
           <q-card-section class="row items-center q-pb-none">
             <q-icon name="history" size="sm" class="q-mr-sm" />
             <div class="text-h6">Queue history</div>
@@ -1962,10 +2093,20 @@ import { useQRCode } from "@vueuse/integrations/useQRCode";
 import { notifyError, notifySuccess } from "@/utils/notify";
 import { fetchUsers } from "@/api/accounts.js";
 import TacticalDropdown from "@/components/ui/TacticalDropdown.vue";
+import { groupTranscript, formatDuration } from "@/utils/transcriptGroups";
+import { cleanCostText } from "@/utils/chatMarkdown";
+import PiMarkdown from "@/components/pichat/PiMarkdown.vue";
+import PiWorkRun from "@/components/pichat/PiWorkRun.vue";
+import PiThinking from "@/components/pichat/PiThinking.vue";
+import PiUserText from "@/components/pichat/PiUserText.vue";
+import PiNote from "@/components/pichat/PiNote.vue";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
+import "@/css/pichat.css";
 
 export default {
   name: "PiChat",
-  components: { TacticalDropdown },
+  components: { TacticalDropdown, PiMarkdown, PiWorkRun, PiThinking, PiUserText, PiNote },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -2113,6 +2254,33 @@ export default {
     const grantPending = ref("");
     const roster = computed(() => (presence.value && presence.value.roster) || { people: [], grants: [] });
     const grantCount = computed(() => (roster.value.grants || []).length);
+    // HOW MANY PEOPLE ARE ON THIS WINDOW RIGHT NOW: distinct users attached (roster
+    // `connected`), not the total who ever had access. The toolbar's person button shows
+    // this count; clicking it opens the Access dialog.
+    const peopleHere = computed(() => {
+      const connected = (roster.value.people || []).filter((p) => p.connected).length;
+      const n = connected || (presence.value && presence.value.viewers ? presence.value.viewers.length : 0);
+      // At minimum it is YOU: before presence lands (or on a lone window) show 1.
+      return Math.max(1, n);
+    });
+    const peopleTooltip = computed(() => {
+      const p = presence.value;
+      const n = peopleHere.value;
+      const who = `${n} ${n === 1 ? "person" : "people"} on this window`;
+      let state = "";
+      if (isDriver.value) {
+        const others = Math.max(0, n - 1);
+        state = others
+          ? `You are driving \u00b7 ${others} watching read-only`
+          : "You are driving";
+      } else if (p && p.owner) {
+        state = `Read-only \u2014 ${p.owner.display} is driving${p.owner_connected ? "" : " (disconnected; seat held)"}`;
+      }
+      const grants = grantCount.value
+        ? `${grantCount.value} waiting for the seat`
+        : "";
+      return [who, state, grants].filter(Boolean).join(" \u00b7 ") + " \u2014 click for access";
+    });
     function whenAgo(ts) {
       const s = Math.max(1, Math.round((Date.now() - Number(ts)) / 1000));
       if (s < 90) return `${s}s ago`;
@@ -2263,10 +2431,19 @@ export default {
           );
           continue;
         }
+        // THE DECLARED TYPE MUST MATCH THE BYTES. `file.type` is a guess from the extension,
+        // and shrinkImage() re-encodes a shrunk picture as PNG whatever the file was - so a
+        // photo attached as .jpg went to the provider as "image/jpeg" carrying PNG bytes (or
+        // the reverse), and the whole turn died with a 400 about the media type. The data URL
+        // is produced from these exact bytes, so its prefix is the truth.
+        const dataMime = (/^data:([^;,]+)[;,]/.exec(dataUrl) || [])[1] || "";
+        const imageMime = dataMime === "image/jpg" ? "image/jpeg" : dataMime;
         pendingFiles.value.push({
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           name: file.name || (isImage ? "screenshot.png" : "file.txt"),
-          mime: file.type || "application/octet-stream",
+          mime: isImage
+            ? imageMime || file.type || "image/png"
+            : file.type || "application/octet-stream",
           size: bytes,
           data: b64,
           preview: isImage ? dataUrl : "",
@@ -2422,10 +2599,12 @@ export default {
     /** Live state for the badge, so the list never shows a stale ON/OFF. */
     function cmdState(c) {
       if (!c.allowed) return "";
-      if (c.name === "write") return readOnly.value ? "OFF" : "ON";
+      if (c.name === "write") return writeTierLabel(writeTier.value).toUpperCase();
       if (c.name === "approve") return autoApprove.value ? "ON" : "OFF";
       if (c.name === "credentials") return autoCredential.value ? "ON" : "OFF";
       if (c.name === "totp") return autoTotp.value ? "ON" : "OFF";
+      if (c.name === "judge") return judgeMode.value.toUpperCase();
+      if (c.name === "go") return c.state ? String(c.state).toUpperCase() : "";
       if (c.name === "email") return allowEmail.value ? "ON" : "OFF";
       return "";
     }
@@ -2508,6 +2687,10 @@ export default {
     const $q = useQuasar();
     const queueOpen = ref(localStorage.getItem("pi.queue.open") === "1");
     watch(queueOpen, (v) => localStorage.setItem("pi.queue.open", v ? "1" : "0"));
+    // The Auto-Next/Auto-clear block sits collapsed at the bottom of the queue panel; its
+    // open state is remembered per browser like the panel's own open state.
+    const autoOpen = ref(localStorage.getItem("pi.queue.auto.open") === "1");
+    watch(autoOpen, (v) => localStorage.setItem("pi.queue.auto.open", v ? "1" : "0"));
     // Panel width, dragged from its left edge. Kept in this browser like open/closed.
     const QUEUE_W_DEFAULT = 400;
     const QUEUE_W_MIN = 300;
@@ -2876,9 +3059,10 @@ export default {
         ? Math.min(100, Math.round((contextTokens.value / contextWindow.value) * 100))
         : 0,
     );
-    // Green while cheap, amber past $1, red past $5 - matches the bridge's warn bands.
-    const costColor = computed(() =>
-      sessionCost.value >= 5 ? "red-5" : sessionCost.value >= 1 ? "orange-5" : "green-5",
+    // Theme-token tone for the cost chip: calm panel by default, amber past $1, red past $5
+    // - matches the bridge's warn bands, drawn from the chat's own palette (not Quasar's).
+    const costTone = computed(() =>
+      sessionCost.value >= 5 ? "pi-cost-chip--high" : sessionCost.value >= 1 ? "pi-cost-chip--mid" : "",
     );
     const fmtMoney = (n) =>
       `$${Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -2889,6 +3073,32 @@ export default {
       return String(v);
     };
     const readOnly = ref(false);
+    // Write mode tier: off | tmp | config | full. writeTierMax is the role's ceiling;
+    // the bridge clamps every change to it, and the options here only offer up to it.
+    const writeTier = ref("off");
+    const writeTierMax = ref("off");
+    const WRITE_TIER_ORDER = { off: 0, tmp: 1, config: 2, full: 3 };
+    const WRITE_TIER_NAMES = { off: "Off", tmp: "Temp", config: "Config", full: "Full" };
+    const writeTierLabel = (t) => WRITE_TIER_NAMES[t] || "Off";
+    const writeTierOptions = computed(() => {
+      const max = WRITE_TIER_ORDER[writeTierMax.value] ?? 0;
+      return ["off", "tmp", "config", "full"]
+        .filter((v) => WRITE_TIER_ORDER[v] <= max)
+        .map((value) => ({ label: WRITE_TIER_NAMES[value], value }));
+    });
+    function applyWriteTierFrame(tier, max) {
+      if (max) writeTierMax.value = max;
+      if (tier) writeTier.value = tier;
+      if ((WRITE_TIER_ORDER[writeTier.value] ?? 0) > (WRITE_TIER_ORDER[writeTierMax.value] ?? 0)) {
+        writeTier.value = writeTierMax.value;
+      }
+      readOnly.value = writeTier.value === "off";
+    }
+    function setWriteTier(val) {
+      if (ws && connected.value) {
+        ws.send(JSON.stringify({ type: "set_write_tier", value: val }));
+      }
+    }
     const allowEmail = ref(true);
     function sendAllowEmail(val) {
       if (ws && connected.value) ws.send(JSON.stringify({ type: "set_allow_email", value: !!val }));
@@ -2904,6 +3114,9 @@ export default {
     // Auto-TOTP (ticket windows): the bridge owns the value and remembers it per window.
     const autototpAllowed = ref(false);
     const autoTotp = ref(false);
+    // Judge mode (admin-only; the bridge re-checks): advisory | strict | off.
+    const judgeModeAllowed = ref(false);
+    const judgeMode = ref("advisory");
     // Auto-summarize: per window, on at 100k by default. The bridge owns the value and
     // remembers a change for this window only; the box shows thousands.
     const autoSummarize = ref(true);
@@ -2962,9 +3175,9 @@ export default {
     const resolveRun = route.query.resolve_run || null;
     let resolveSeeded = false;
     function setReadonly(val) {
-      if (ws && connected.value) {
-        ws.send(JSON.stringify({ type: "set_readonly", value: !!val }));
-      }
+      // Legacy boolean sender kept for any caller that still expects it: true = off,
+      // false = write up to the role ceiling.
+      setWriteTier(val ? "off" : (writeTierMax.value === "off" ? "full" : writeTierMax.value));
     }
     // For an "AI Resolve" session: once ready, pull the run's finding and send a
     // seed prompt asking for read-only fix OPTIONS.
@@ -3098,6 +3311,142 @@ export default {
       return `Thinking — no tool running yet (${elapsedSec.value}s)`;
     });
 
+    // ---- omp/Tern-style transcript ------------------------------------------------------
+    // messages[] stays the source of truth (the socket handlers, hydration and the queue
+    // all write it); the view is a grouped projection of it (utils/transcriptGroups.js).
+    const groups = computed(() => groupTranscript(messages.value));
+
+    /** True while the transcript itself shows live progress (a running tool, a streaming
+     *  answer, or a live thinking row), so the extra working spinner can stay out of the way. */
+    const liveProgress = computed(() =>
+      groups.value.some(
+        (g) =>
+          (g.kind === "run" && g.running) ||
+          (g.kind === "thinking" && g.active) ||
+          (g.kind === "answer" && g.streaming),
+      ),
+    );
+
+    /** Cost footer text: the bridge's own sentence, minus the money emoji. */
+    function costLine(g) {
+      return cleanCostText(g.text);
+    }
+
+    // ---- THIS RUN'S COST, ALWAYS THERE ------------------------------------------------
+    // The final footer comes from the bridge's run_cost frame and survives a refresh as a
+    // run_cost custom entry in the session (uiTranscript replays it). The elapsed time is
+    // measured here, so remember it by the footer's own text and put it back on the
+    // replayed row after a refresh - the footer reads the same before and after F5.
+    const RUN_TIMES_KEY = "pi.run.times";
+    function loadRunTimes() {
+      try {
+        const m = JSON.parse(localStorage.getItem(RUN_TIMES_KEY) || "{}");
+        return m && typeof m === "object" ? m : {};
+      } catch {
+        return {};
+      }
+    }
+    function rememberRunTime(text, ms) {
+      if (!text || !(ms > 0)) return;
+      try {
+        const m = loadRunTimes();
+        m[text] = Math.round(ms);
+        const keys = Object.keys(m);
+        if (keys.length > 200) for (const k of keys.slice(0, keys.length - 200)) delete m[k];
+        localStorage.setItem(RUN_TIMES_KEY, JSON.stringify(m));
+      } catch {
+        /* storage full or disabled - the footer still shows, without the time */
+      }
+    }
+    function knownRunTime(text) {
+      const v = Number(loadRunTimes()[text] || 0);
+      return v > 0 ? v : 0;
+    }
+    // While a run is in flight: how long it has been going, and what it has cost so far
+    // (the conversation meter minus where it stood when the prompt went in). The bridge's
+    // run-cost.js does the same subtraction at the end, so both lines agree.
+    const runCostBase = ref(null);
+    const liveRunMs = computed(() =>
+      streaming.value && streamStartAt.value
+        ? Math.max(0, nowTick.value - streamStartAt.value)
+        : 0,
+    );
+    const liveRunDelta = computed(() => {
+      if (!streaming.value || runCostBase.value == null) return 0;
+      return Math.max(0, Number(sessionCost.value || 0) - Number(runCostBase.value || 0));
+    });
+
+    // ---- TIME IN THE COST BOX ---------------------------------------------------------
+    // The display transcript is capped at ~700KB by the bridge, which drops the OLDEST
+    // messages from what this window receives. Both time figures must still describe
+    // the whole conversation, so the notice carrying the trim also carries the work
+    // totals of what it dropped (transcript-bound.js). Without this the box compared a
+    // partial human-step count against recent AI runs and showed a human estimate below
+    // the AI's own elapsed time (ticket 65788, 2026-12-24).
+    const droppedWork = ref({ ai_ms: 0, tool_steps: 0, prompts: 0, answers: 0 });
+    // AI WORKING TIME: the sum of every finished run in this conversation (the bridge
+    // stamps each run_cost row with its measured ms, so the total survives a refresh and
+    // shows the same on another device) plus the run in progress, if any.
+    const aiWorkMs = computed(() => {
+      let total = Number(droppedWork.value.ai_ms || 0);
+      for (const msg of messages.value) {
+        if (msg && msg.role === "system" && msg.cost && Number(msg.ms) > 0) total += Number(msg.ms);
+      }
+      if (streaming.value && liveRunMs.value > 0) total += liveRunMs.value;
+      return total;
+    });
+    // ESTIMATED HUMAN WORK TIME: what the same work would roughly take a technician by
+    // hand. Deliberately simple and visible in the box: 1.5 min per tool step + 1 min per
+    // prompt or written answer, over the whole conversation (not just the untrimmed
+    // display window), and floored at the AI's own working time - a technician doing the
+    // same work by hand waits on the same slow commands, so a comparison below the AI's
+    // observed elapsed time is never meaningful.
+    const humanEstimateMs = computed(() => {
+      let toolSteps = Number(droppedWork.value.tool_steps || 0);
+      let prompts = Number(droppedWork.value.prompts || 0);
+      let answers = Number(droppedWork.value.answers || 0);
+      for (const m of messages.value) {
+        if (!m) continue;
+        if (m.role === "user") prompts += 1;
+        else if (m.role === "assistant") {
+          if (Array.isArray(m.tools)) toolSteps += m.tools.length;
+          if (String(m.text || "").trim()) answers += 1;
+        }
+      }
+      const mins = toolSteps * 1.5 + (prompts + answers) * 1;
+      return Math.max(mins > 0 ? Math.round(mins * 60000) : 0, aiWorkMs.value);
+    });
+    function fmtWorkSpan(ms) {
+      const s = Math.max(0, Math.round(Number(ms || 0) / 1000));
+      if (s < 60) return `${s}s`;
+      const m = Math.floor(s / 60);
+      if (m < 60) return `${m}m ${String(s % 60).padStart(2, "0")}s`;
+      return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+    }
+    const aiWorkLabel = computed(() => (aiWorkMs.value > 0 ? fmtWorkSpan(aiWorkMs.value) : "0s"));
+    const humanWorkLabel = computed(() =>
+      humanEstimateMs.value > 0 ? `~${fmtWorkSpan(humanEstimateMs.value)}` : "\u2014",
+    );
+
+    /** Finish the thinking timer on a message. Elapsed is kept; the reasoning text never is. */
+    function finishThinking(a) {
+      if (!a) return;
+      if (a.thinkingStartAt) {
+        a.thinkingMs =
+          (Number(a.thinkingMs) || 0) + Math.max(0, Date.now() - a.thinkingStartAt);
+        a.thinkingStartAt = 0;
+      }
+      if (a.thinkingActive || a.thinkingMs != null) a.hasThinking = true;
+      a.thinkingActive = false;
+    }
+
+    /** Every assistant message still marked "thinking" at turn end gets its timer closed. */
+    function finishAllThinking() {
+      for (const mm of messages.value) {
+        if (mm && mm.role === "assistant" && mm.thinkingActive) finishThinking(mm);
+      }
+    }
+
     function wsBase() {
       const base = getBaseUrl(); // https://api.example.com
       return base.replace(/^http/, "ws");
@@ -3217,7 +3566,13 @@ export default {
     // Always return the reactive proxy element (mutating it triggers re-render).
     function ensureAssistant() {
       if (currentIdx < 0 || messages.value[currentIdx]?.done !== false) {
-        messages.value.push({ role: "assistant", text: "", tools: [], done: false });
+        messages.value.push({
+          role: "assistant",
+          text: "",
+          tools: [],
+          done: false,
+          startedAt: Date.now(),
+        });
         currentIdx = messages.value.length - 1;
       }
       return messages.value[currentIdx];
@@ -3227,7 +3582,13 @@ export default {
       switch (e.type) {
         case "message_start":
           if (e.message?.role === "assistant") {
-            messages.value.push({ role: "assistant", text: "", tools: [], done: false });
+            messages.value.push({
+              role: "assistant",
+              text: "",
+              tools: [],
+              done: false,
+              startedAt: Date.now(),
+            });
             currentIdx = messages.value.length - 1;
           }
           break;
@@ -3238,6 +3599,36 @@ export default {
             const a = ensureAssistant();
             a.text += ev.delta;
             scrollToBottom();
+          } else if (ev.type === "thinking_start") {
+            // Only the TIME is shown ("Thought for Ns"); the reasoning text is never kept.
+            const a = ensureAssistant();
+            a.thinkingActive = true;
+            a.thinkingStartAt = Date.now();
+            scrollToBottom();
+          } else if (ev.type === "thinking_delta") {
+            // Reasoning streamed: activity, not content. The markdown and the visible
+            // transcript do not change, so no scroll here.
+            markActivity();
+          } else if (ev.type === "thinking_end") {
+            finishThinking(currentIdx >= 0 ? messages.value[currentIdx] : null);
+            scrollToBottom();
+          }
+          break;
+        }
+        case "message_end": {
+          if (e.message?.role === "assistant") {
+            const a = currentIdx >= 0 ? messages.value[currentIdx] : null;
+            if (a) {
+              finishThinking(a);
+              // Providers that send a thinking block without streaming deltas still get
+              // the "Thought" row (no time to show).
+              if (
+                Array.isArray(e.message.content) &&
+                e.message.content.some((c) => c && c.type === "thinking")
+              ) {
+                a.hasThinking = true;
+              }
+            }
           }
           break;
         }
@@ -3256,6 +3647,7 @@ export default {
             result: "",
             done: false,
             isError: false,
+            startedAt: Date.now(),
           });
           scrollToBottom();
           break;
@@ -3267,6 +3659,7 @@ export default {
             const t = a.tools.find((x) => x.id === e.toolCallId);
             if (t) {
               t.done = true;
+              t.endedAt = Date.now();
               t.isError = !!e.isError;
               const txt = (e.result?.content || [])
                 .filter((c) => c.type === "text")
@@ -3282,12 +3675,15 @@ export default {
           // Only announce a turn that was genuinely in progress. This suppresses
           // reconnect/history hydration, duplicate agent_end events, and an
           // agent_end that arrives after the operator pressed Stop.
+          finishAllThinking();
           if (currentIdx >= 0 && messages.value[currentIdx]) {
             messages.value[currentIdx].done = true;
+            messages.value[currentIdx].endedAt = Date.now();
           }
           // Never leave "Running a command…" hanging after the turn that was running it.
           currentActivity.value = null;
           streaming.value = false;
+          runCostBase.value = null;
           // If the bridge's turn continues (recovery, auto-continue, authorizer follow-up),
           // its run_state frame right after this puts Stop back.
           serverRunning = false;
@@ -3308,11 +3704,12 @@ export default {
             kind: isDecision ? "decision" : "chat",
             hostname: hostname.value,
             key: `${curSessionId || "session"}:${streamStartAt.value}`,
-            needsYou: !!m.waiting_for_you,   // a question, not "done": the bong, not the ding
+            needsYou: !!e.waiting_for_you,   // a question, not "done": the bong, not the ding
           });
           break;
         case "agent_start":
           serverRunning = true;
+          if (runCostBase.value == null) runCostBase.value = sessionCost.value;
           streaming.value = true;
           streamStartAt.value = Date.now();
           markActivity();
@@ -3509,11 +3906,21 @@ export default {
               // Publish it immediately: from here on a reload lands back in this chat.
               stampResumeInUrl(curSessionId);
               readOnly.value = !!m.read_only;
+              if (m.write_tier !== undefined || m.write_tier_max !== undefined) {
+                applyWriteTierFrame(
+                  m.write_tier || (m.read_only ? "off" : (m.write_tier_max || "full")),
+                  m.write_tier_max || (m.mutate_allowed ? "full" : "off"),
+                );
+              } else if (m.mutate_allowed !== undefined) {
+                applyWriteTierFrame(m.read_only ? "off" : "full", m.mutate_allowed ? "full" : "off");
+              }
               if (m.allow_email !== undefined) allowEmail.value = !!m.allow_email;
               if (m.autocredential_allowed !== undefined) autocredentialAllowed.value = !!m.autocredential_allowed;
               if (m.auto_credential !== undefined) autoCredential.value = !!m.auto_credential;
               if (m.autototp_allowed !== undefined) autototpAllowed.value = !!m.autototp_allowed;
               if (m.auto_totp !== undefined) autoTotp.value = !!m.auto_totp;
+              if (m.judge_mode_allowed !== undefined) judgeModeAllowed.value = !!m.judge_mode_allowed;
+              if (m.judge_mode) judgeMode.value = m.judge_mode;
               if (m.desktop_allowed !== undefined) desktopAllowed.value = !!m.desktop_allowed;
               if (Array.isArray(m.desktop_machines)) desktopMachines.value = m.desktop_machines;
               applySummarizeState(m.auto_summarize, m.auto_summarize_tokens, m.auto_summarize_inherited, m.auto_summarize_inherited_tokens);
@@ -3606,6 +4013,7 @@ export default {
               // assistant message; their output arrives as separate
               // {role:"toolResult", toolCallId, ...} messages that we match back.
               messages.value = [];
+              droppedWork.value = { ai_ms: 0, tool_steps: 0, prompts: 0, answers: 0 };
               currentIdx = -1;
               const toolById = {};
               (m.history || []).forEach((hm) => {
@@ -3649,8 +4057,15 @@ export default {
                       toolById[c.id] = tool;
                       return tool;
                     });
-                  if (txt || tools.length) {
-                    messages.value.push({ role: "assistant", text: txt, tools, done: true });
+                  const hasThinking = content.some((c) => c && c.type === "thinking");
+                  if (txt || tools.length || hasThinking) {
+                    messages.value.push({
+                      role: "assistant",
+                      text: txt,
+                      tools,
+                      done: true,
+                      hasThinking,
+                    });
                   }
                 } else if (hm.role === "system") {
                   // e.g. the "earlier turns were summarised" divider the bridge inserts
@@ -3658,7 +4073,27 @@ export default {
                   const txt = typeof hm.content === "string"
                     ? hm.content
                     : (hm.content || []).filter((c) => c.type === "text").map((c) => c.text).join("");
-                  if (txt) messages.value.push({ role: "system", text: txt, cost: txt.startsWith("\u{1F4B2} This run:") || txt.startsWith("\u{1F4B2} Summary cost:") });
+                  if (txt) {
+                    // Work totals of messages the byte bound cut from the display transcript.
+                    if (hm.work && typeof hm.work === "object") {
+                      droppedWork.value = {
+                        ai_ms: droppedWork.value.ai_ms + Number(hm.work.ai_ms || 0),
+                        tool_steps: droppedWork.value.tool_steps + Number(hm.work.tool_steps || 0),
+                        prompts: droppedWork.value.prompts + Number(hm.work.prompts || 0),
+                        answers: droppedWork.value.answers + Number(hm.work.answers || 0),
+                      };
+                    }
+                    const isRunCost = txt.startsWith("\u{1F4B2} This run:");
+                    const serverMs = isRunCost ? Number(hm.ms || 0) : 0;
+                    if (serverMs > 0) rememberRunTime(txt, serverMs);
+                    messages.value.push({
+                      role: "system",
+                      text: txt,
+                      cost: isRunCost || txt.startsWith("\u{1F4B2} Summary cost:"),
+                      ms: isRunCost ? (serverMs || knownRunTime(txt)) : 0,
+                      collapsible: !!hm.collapsible,
+                    });
+                  }
                 } else if (hm.role === "toolResult") {
                   const tool = toolById[hm.toolCallId];
                   if (tool) {
@@ -3712,6 +4147,8 @@ export default {
               if (Array.isArray(m.machines)) desktopMachines.value = m.machines;
             } else if (m.type === "autototp_state") {
               autoTotp.value = !!m.value;
+            } else if (m.type === "judge_mode_state") {
+              if (m.value) judgeMode.value = m.value;
             } else if (m.type === "autocredential_state") {
               // The server is authoritative: if the role does not carry the permission it
               // comes back false, and the switch snaps back rather than lying to the tech.
@@ -3772,9 +4209,24 @@ export default {
               scrollToBottom();
             } else if (m.type === "run_cost") {
               // The bridge sends this once the run is over, so it lands under the final
-              // answer. Only sent to roles that may see cost.
+              // answer. Only sent to roles that may see cost. The page measures the turn
+              // time itself (from the prompt) so the footer can read like omp's, and keeps
+              // that time across a refresh (see RUN_TIMES_KEY above).
               if (m.text) {
-                messages.value.push({ role: "system", text: m.text, cost: true });
+                // Prefer the bridge's own measurement (prompt accepted -> run ended);
+                // fall back to this tab's clock if an older bridge does not send it.
+                const ms =
+                  Number(m.ms || 0) ||
+                  (streamStartAt.value ? Math.max(0, Date.now() - streamStartAt.value) : 0);
+                rememberRunTime(m.text, ms);
+                messages.value.push({
+                  role: "system",
+                  text: m.text,
+                  cost: true,
+                  runCost: m,
+                  ms,
+                });
+                runCostBase.value = null;
                 scrollToBottom();
               }
             } else if (m.type === "compacted") {
@@ -3783,7 +4235,10 @@ export default {
               compacting.value = false;
               // "Summarize & clear": the bridge kept the summary and marked the durable
               // cut; wipe the window so the technician gets the clean screen they asked for.
-              if (m.cleared) messages.value = [];
+              if (m.cleared) {
+                messages.value = [];
+                droppedWork.value = { ai_ms: 0, tool_steps: 0, prompts: 0, answers: 0 };
+              }
               messages.value.push({ role: "system", text: `\u{1F5DC} ${m.message}` });
               // Show the summary itself - after a clear it is the only bearings left on
               // screen, and after a plain compact it tells you what the AI now works from.
@@ -3816,8 +4271,15 @@ export default {
                 };
               }
               compacting.value = /compact/i.test(m.note);
+            } else if (m.type === "write_tier_state") {
+              applyWriteTierFrame(m.value, m.max);
             } else if (m.type === "readonly_state") {
-              readOnly.value = m.value;
+              readOnly.value = !!m.value;
+              if (m.value) {
+                writeTier.value = "off";
+              } else if (writeTier.value === "off") {
+                writeTier.value = writeTierMax.value === "off" ? "full" : writeTierMax.value;
+              }
             } else if (m.type === "allow_email_state") {
               // Same as above: the bridge narrates it once, for both surfaces.
               allowEmail.value = m.value;
@@ -3832,7 +4294,11 @@ export default {
               // Notes also arrive MID-TURN now (judge, authorizer, auto-continue): only a
               // note outside a running turn may clear the spinner.
               if (!serverRunning) streaming.value = false;
-              messages.value.push({ role: "system", text: m.text });
+              messages.value.push({
+                role: "system",
+                text: m.text,
+                collapsible: !!m.collapsible,
+              });
               scrollToBottom();
             } else if (m.type === "queue_history") {
               queueHistory.value = Array.isArray(m.history) ? m.history : [];
@@ -3849,7 +4315,11 @@ export default {
                 files: vsplit.files,
                 via: m.by,
               });
-              if (!m.steer) { streaming.value = true; streamStartAt.value = Date.now(); }
+              if (!m.steer) {
+                runCostBase.value = sessionCost.value;
+                streaming.value = true;
+                streamStartAt.value = Date.now();
+              }
               scrollToBottom();
             } else if (m.type === "ticket_stage") {
               ticketStage.value = m.stage || "";
@@ -4014,6 +4484,7 @@ export default {
               messages.value.push({ role: "user", text: qsplit.text, files: qsplit.files,
                 queued: true, queuedReply: !!m.reply });
               currentIdx = -1;
+              runCostBase.value = sessionCost.value;
               streaming.value = true;
               streamStartAt.value = Date.now();
               markActivity();
@@ -4021,10 +4492,17 @@ export default {
             } else if (m.type === "perms") {
               // An admin granted (or revoked) a capability for this window while it is open.
               if (m.mutate_allowed !== undefined) mutateAllowed.value = !!m.mutate_allowed;
+              if (m.write_tier_max !== undefined || m.write_tier !== undefined) {
+                applyWriteTierFrame(m.write_tier, m.write_tier_max);
+              } else if (m.mutate_allowed !== undefined) {
+                applyWriteTierFrame(undefined, m.mutate_allowed ? "full" : "off");
+              }
               if (m.autoapprove_allowed !== undefined) autoapproveAllowed.value = !!m.autoapprove_allowed;
               if (m.autocredential_allowed !== undefined) autocredentialAllowed.value = !!m.autocredential_allowed;
               if (m.autototp_allowed !== undefined) autototpAllowed.value = !!m.autototp_allowed;
               if (m.desktop_allowed !== undefined) desktopAllowed.value = !!m.desktop_allowed;
+              if (m.judge_mode_allowed !== undefined) judgeModeAllowed.value = !!m.judge_mode_allowed;
+              if (m.judge_mode) judgeMode.value = m.judge_mode;
               grantedCaps.value = Array.isArray(m.caps_granted) ? m.caps_granted : [];
               // The seat moved and the session now runs on the new driver's permissions: the
               // hamburger simply updates (the "X is now driving" note already says why).
@@ -4209,6 +4687,7 @@ export default {
       // never reaches the model, so raising the streaming spinner for it would leave a
       // "working" state with nothing working.
       if (!looksLikeCommand(text)) {
+        runCostBase.value = sessionCost.value;
         streaming.value = true;
         streamStartAt.value = Date.now();
       }
@@ -4531,6 +5010,10 @@ export default {
       if (ws) ws.send(JSON.stringify({ type: "set_autototp", value: !!val }));
     }
 
+    function sendJudgeMode(val) {
+      if (ws) ws.send(JSON.stringify({ type: "set_judge_mode", value: String(val || "") }));
+    }
+
     function sendAutoCredential(val) {
       if (ws) ws.send(JSON.stringify({ type: "set_autocredential", value: !!val }));
       saveAIAutoCredential(!!val).catch(() => {
@@ -4753,7 +5236,9 @@ export default {
       switchSpend,
       pricingKnown,
       contextPct,
-      costColor,
+      costTone,
+      aiWorkLabel,
+      humanWorkLabel,
       windowCost,
       windowTurns,
       windowScope,
@@ -4832,6 +5317,14 @@ export default {
       connectionLost,
       stalled,
       workingText,
+      groups,
+      liveProgress,
+      costLine,
+      formatDuration,
+      nowTick,
+      autoOpen,
+      liveRunMs,
+      liveRunDelta,
       reconnect,
       connected,
       streaming,
@@ -4860,7 +5353,7 @@ export default {
       canTakeOver,
       takeoverAsk,
       takeoverPending,
-      accessDialog, roster, grantCount, myUsername, grantPending, whenAgo, giveControl, cancelGrant,
+      accessDialog, roster, grantCount, peopleHere, peopleTooltip, myUsername, grantPending, whenAgo, giveControl, cancelGrant,
       requestTakeover,
       answerTakeover,
       // attachments
@@ -4890,6 +5383,11 @@ export default {
       autoApprove,
       autoapproveAllowed,
       readOnly,
+      writeTier,
+      writeTierMax,
+      writeTierOptions,
+      writeTierLabel,
+      setWriteTier,
       allowEmail,
       sendAllowEmail,
       autocredentialAllowed,
@@ -4900,6 +5398,9 @@ export default {
       sendDesktopControl,
       autototpAllowed,
       autoTotp,
+      judgeModeAllowed,
+      judgeMode,
+      sendJudgeMode,
       sendAutoTotp,
       autoSummarize,
       autoSummarizeK,
@@ -5004,11 +5505,6 @@ export default {
     padding-right: 10px;
   }
 }
-.pi-run-cost {
-  margin-top: -10px;
-  padding-left: 4px;
-  opacity: 0.9;
-}
 .pi-compact-overlay {
   position: fixed;
   inset: 0;
@@ -5021,8 +5517,8 @@ export default {
   cursor: wait;
 }
 .pi-compact-card {
-  background: #1d1d1d;
-  border: 1px solid rgba(255, 193, 7, 0.45);
+  background: var(--bg-3);
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
   border-radius: 12px;
   padding: 32px 28px;
   max-width: 480px;
@@ -5056,10 +5552,31 @@ export default {
 .pichat :deep(.q-toolbar) {
   flex-wrap: nowrap;
 }
+/* Solid ink and a hairline: crisper than a blurred translucent bar over the dark page. */
+.pi-toolbar {
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--l2);
+  color: var(--t1);
+}
+.pi-composer {
+  background: linear-gradient(180deg, var(--bg-2), var(--bg-1));
+  border-top: 1px solid var(--l2);
+}
+/* Dialog cards are teleported to <body>, outside .pichat, so they cannot use the
+   tokens; these are the same values (ink panels #111a23, text #e7eef5, line #1e2c39). */
+.pi-card {
+  background: #111a23 !important;
+  color: #e7eef5;
+  border: 1px solid #1e2c39;
+}
 .pi-title {
   min-width: 0;
   flex: 1 1 160px;
   overflow: hidden;
+}
+.pi-people-btn :deep(.q-btn__content) {
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
 }
 .pi-label-input {
   flex: 0 1 200px;
@@ -5096,6 +5613,9 @@ export default {
   overflow-y: auto;
   overscroll-behavior: contain; /* don't chain the scroll to the page behind */
   -webkit-overflow-scrolling: touch;
+  padding: 18px 20px;
+  /* Flat ink behind the transcript; the top-edge glow stays above, behind the toolbar. */
+  background: var(--bg-1);
 }
 /* Prompt queue panel: a column to the right of the chat ... */
 .pi-queue {
@@ -5106,7 +5626,8 @@ export default {
   display: flex;
   flex-direction: column;
   position: relative;
-  border-left: 1px solid #3a3a3a;
+  background: linear-gradient(180deg, var(--bg-3), var(--bg-2));
+  border-left: 1px solid var(--l2);
 }
 /* ... or, when the window is too narrow to share, floating over it. */
 /* While a summary runs the rest of the window is behind the blocking overlay, but the
@@ -5141,12 +5662,12 @@ export default {
   bottom: 0;
   left: 4px;
   width: 1px;
-  background: #3a3a3a;
+  background: var(--l2);
   transition: background 0.15s, width 0.15s;
 }
 .pi-queue-grip:hover::after,
 .pi-queue--resizing .pi-queue-grip::after {
-  background: #1976d2;
+  background: var(--accent);
   width: 3px;
   left: 3px;
 }
@@ -5155,7 +5676,45 @@ export default {
   user-select: none;
 }
 .pi-queue-head {
-  border-bottom: 1px solid #3a3a3a;
+  border-bottom: 1px solid var(--l1);
+}
+/* AUTO section pinned to the bottom of the queue panel (outside the scrolling body). */
+.pi-queue-auto {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--l2);
+  background: var(--bg-2);
+}
+.pi-queue-auto-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  background: none;
+  border: 0;
+  color: var(--t3);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.pi-queue-auto-head:hover {
+  background: var(--fill-1);
+  color: var(--t2);
+}
+.pi-queue-auto-title {
+  color: var(--t2);
+  font-weight: 500;
+}
+.pi-queue-auto-sum {
+  font-size: 11.5px;
+  color: var(--t4);
+}
+.pi-queue-auto-sum--on {
+  color: var(--ok);
+}
+.pi-queue-switches {
+  padding-top: 2px;
 }
 .pi-queue-switches :deep(.q-toggle) {
   margin-right: 12px;
@@ -5170,14 +5729,16 @@ export default {
   padding: 4px 2px;
 }
 .pi-queue-paused {
-  background: rgba(255, 152, 0, 0.1);
-  border: 1px solid rgba(255, 152, 0, 0.45);
-  border-radius: 6px;
+  background: var(--bg-3);
+  border: 1px solid var(--l2);
+  border-left: 3px solid var(--warn);
+  border-radius: 10px;
 }
 .pi-queue-questions {
-  background: rgba(255, 152, 0, 0.08);
-  border: 1px solid rgba(255, 152, 0, 0.45);
-  border-radius: 6px;
+  background: var(--bg-3);
+  border: 1px solid var(--l2);
+  border-left: 3px solid var(--warn);
+  border-radius: 10px;
   padding: 8px;
 }
 /* THE PANEL IS A FIXED-HEIGHT COLUMN, so every part of it must know its own size.
@@ -5216,9 +5777,9 @@ export default {
   white-space: nowrap;
 }
 .pi-queue-question {
-  background: #2a2420;
-  border: 1px solid rgba(255, 152, 0, 0.3);
-  border-radius: 6px;
+  background: var(--bg-4);
+  border: 1px solid var(--l2);
+  border-radius: 8px;
 }
 .pi-queue-history-list {
   overflow-y: auto;
@@ -5228,7 +5789,7 @@ export default {
   display: flex;
   align-items: flex-start;
   padding: 6px 0;
-  border-bottom: 1px solid #333;
+  border-bottom: 1px solid var(--l1);
   font-size: 13.5px;
   line-height: 1.4;
 }
@@ -5297,10 +5858,13 @@ export default {
 .pi-queue-body > :not(.pi-queue-list) {
   flex-shrink: 0;
 }
+/* The one tinted card in the queue: what is running right now. Everything else reads by
+   its left status rail, so the current work is the single bright object. */
 .pi-queue-working {
-  background: rgba(76, 175, 80, 0.08);
-  border: 1px solid rgba(76, 175, 80, 0.4);
-  border-radius: 6px;
+  background: var(--ok-fill);
+  border: 1px solid var(--l2);
+  border-left: 3px solid var(--ok);
+  border-radius: 10px;
   flex: 0 0 auto;
   max-height: 40vh;
   overflow-y: auto;
@@ -5320,13 +5884,6 @@ export default {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pi-tool-detail {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 60ch;
-}
 .pi-queue-thumb {
   width: 18px;
   height: 18px;
@@ -5334,22 +5891,22 @@ export default {
   border-radius: 2px;
 }
 .pi-queue-item {
-  border: 1px solid #3a3a3a;
-  border-radius: 6px;
-  background: #262626;
+  border: 1px solid var(--l2);
+  border-left: 3px solid var(--l2);
+  border-radius: 8px;
+  background: var(--bg-4);
 }
 .pi-queue-item--running {
-  border-color: #4caf50;
+  border-left-color: var(--ok);
 }
 .pi-queue-item--failed {
-  border-color: #e53935;
+  border-left-color: var(--bad);
 }
 .pi-queue-item--waiting {
-  border-color: #fb8c00;
-  background: rgba(251, 140, 0, 0.08);
+  border-left-color: var(--warn);
 }
 .pi-queue-thread {
-  border-left: 2px solid #555;
+  border-left: 2px solid var(--l3);
   padding-left: 6px;
 }
 .pi-queue-turn {
@@ -5366,10 +5923,10 @@ export default {
   opacity: 0.8;
 }
 .pi-queue-turn--q {
-  color: #ffcc80;
+  color: var(--warn);
 }
 .pi-queue-turn--a {
-  color: #e0e0e0;
+  color: var(--t1);
 }
 .pi-queue-text {
   cursor: text;
@@ -5385,66 +5942,29 @@ export default {
 .pi-queue-item:hover .pi-queue-tools {
   opacity: 1;
 }
-.pi-user-row {
-  display: flex;
-  justify-content: flex-end;
-}
-.pi-user-wrap {
-  max-width: min(85%, 56rem);
-  margin-left: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-}
 /* ---- attachments ---- */
 .pi-attach-thumb {
   max-width: 180px;
   max-height: 140px;
-  border-radius: 6px;
-  border: 1px solid #455a64;
+  border-radius: 8px;
+  border: 1px solid var(--l3);
   cursor: zoom-in;
   object-fit: cover;
 }
 .pi-drop-active {
-  outline: 2px dashed #42a5f5;
+  outline: 2px dashed var(--accent);
   outline-offset: -4px;
 }
 .pi-drop-overlay {
   position: absolute;
   inset: 0;
   z-index: 5;
-  background: rgba(21, 101, 192, 0.35);
-  color: #e3f2fd;
+  background: var(--accent-fill);
+  color: var(--accent);
   pointer-events: none;
-}
-.pi-bubble {
-  max-width: min(85%, 56rem);
-  width: fit-content;
-  padding: 8px 12px;
-  border-radius: 10px;
-  overflow-wrap: break-word;
-  word-break: normal;
-}
-.pi-user-wrap .pi-bubble {
-  max-width: 100%;
-}
-.pi-user {
-  background: #1976d2;
-  color: #fff;
-}
-.pi-assistant {
-  background: #37474f;
-  color: #fff;
 }
 .pi-text {
   white-space: pre-wrap;
-}
-.pi-tool {
-  background: #263238;
-  border-left: 3px solid #42a5f5;
-  border-radius: 4px;
-  padding: 6px 8px;
-  font-size: 12px;
 }
 .pi-cmd-menu {
   position: absolute;
@@ -5453,32 +5973,23 @@ export default {
   right: 8px;
   max-height: 320px;
   overflow: auto;
-  border: 1px solid #455a64;
-  border-radius: 4px;
+  background: var(--bg-3);
+  color: var(--t1);
+  border: 1px solid var(--l2);
+  border-radius: 12px;
   box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.5);
   z-index: 10;
 }
 .pi-cmd-item {
   padding: 6px 10px;
   cursor: pointer;
-  border-bottom: 1px solid #263238;
+  border-bottom: 1px solid var(--l1);
 }
 .pi-cmd-item:last-of-type {
   border-bottom: none;
 }
 .pi-cmd-active {
-  background: #37474f;
-}
-.pi-args,
-.pi-result {
-  white-space: pre-wrap;
-  word-break: break-word;
-  margin: 4px 0 0;
-  font-family: monospace;
-  font-size: 11px;
-  color: #cfd8dc;
-  max-height: 320px;
-  overflow: auto;
+  background: var(--fill-3);
 }
 
 /* ---- THE APPROVAL CARD: what the automation is about to do ---------------------------- */
@@ -5494,7 +6005,7 @@ export default {
   overflow-y: auto;
 }
 .automation-card {
-  border-left: 3px solid #4db6ac;
+  border-left: 3px solid var(--accent);
 }
 .plan-list {
   margin-top: 4px;
@@ -5512,23 +6023,23 @@ export default {
 /* A step that changes something is called out: those are the lines a technician is actually
    approving, and they must not read like the read-only ones. */
 .plan-step--mutates .plan-step-text {
-  color: #ffcc80;
+  color: var(--warn);
   font-weight: 600;
 }
 .plan-approved {
   font-size: 12px;
   line-height: 1.5;
   padding: 8px 10px;
-  border-left: 3px solid #26a69a;
-  background: rgba(38, 166, 154, 0.10);
+  border-left: 3px solid var(--ok);
+  background: var(--ok-fill);
   border-radius: 0 4px 4px 0;
 }
 .plan-warn {
   font-size: 12px;
   line-height: 1.5;
   padding: 8px 10px;
-  border-left: 3px solid #ffb74d;
-  background: rgba(255, 183, 77, 0.10);
+  border-left: 3px solid var(--warn);
+  background: var(--warn-fill);
   border-radius: 0 4px 4px 0;
 }
 
