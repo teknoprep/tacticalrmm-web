@@ -62,7 +62,7 @@ describe("PiWorkRun", () => {
     expect(w.text()).toContain("ok-step");
   });
 
-  it("keeps a live run open and shows only the newest few steps", () => {
+  it("keeps a live run open, shows only the newest few steps, and lets the user expand earlier ones", async () => {
     const tools = ["1", "2", "3", "4", "5", "6"].map((id) =>
       tool(id, { done: id !== "6", result: `out-${id}` }),
     );
@@ -71,7 +71,60 @@ describe("PiWorkRun", () => {
     expect(w.text()).toContain("6 steps");
     expect(w.text()).not.toContain("cmd-1");
     expect(w.text()).toContain("cmd-6");
-    expect(w.find(".pi-run-more").exists()).toBe(false);
+    expect(w.find(".pi-run-more").text()).toContain("Show 2 earlier steps");
+
+    await w.find(".pi-run-more").trigger("click");
+    await nextTick();
+    expect(w.text()).toContain("cmd-1");
+    expect(w.find(".pi-run-more").text()).toContain("Show fewer steps");
+
+    // A new step arriving does not fold the earlier steps back up.
+    const more = [...tools, tool("7", { done: false, result: "" })];
+    await w.setProps({ run: run({ running: true, tools: more }), now: 6000 });
+    expect(w.text()).toContain("cmd-1");
+    expect(w.text()).toContain("cmd-7");
+  });
+
+  it("keeps a user-expanded finished run open until it is folded at the bottom", async () => {
+    const tools = ["1", "2", "3", "4", "5"].map((id) => tool(id));
+    const w = mount(PiWorkRun, { props: { run: run({ running: true, tools }), now: 1000 } });
+    await w.find(".pi-run-more").trigger("click");
+    await nextTick();
+    expect(w.text()).toContain("cmd-1");
+
+    await w.setProps({ run: run({ running: false, ms: 5000, tools }) });
+    expect(w.text()).toContain("Worked for 5s");
+    expect(w.text()).toContain("cmd-1");
+    const foot = w.findAll(".pi-run-more").find((b) => b.text().includes("Show fewer steps"));
+    await foot.trigger("click");
+    expect(w.text()).not.toContain("cmd-1");
+    expect(w.text()).toContain("Show 5 more steps");
+  });
+
+  it("keeps a step the user opened when a new step starts", async () => {
+    const w = mount(PiWorkRun, {
+      props: {
+        run: run({
+          running: true,
+          tools: [tool("a"), tool("b")],
+        }),
+        now: 1000,
+      },
+    });
+    // Newest step auto-opens; the older one starts closed.
+    expect(w.text()).not.toContain("out-a");
+    await w.findAll(".pi-step-head")[0].trigger("click");
+    expect(w.text()).toContain("out-a");
+
+    await w.setProps({
+      run: run({ running: true, tools: [tool("a"), tool("b"), tool("c", { done: false })] }),
+      now: 2000,
+    });
+    expect(w.text()).toContain("out-a");
+    expect(w.text()).not.toContain("out-b");
+
+    await w.findAll(".pi-step-head")[0].trigger("click");
+    expect(w.text()).not.toContain("out-a");
   });
 
   it("skips the header for a single-step run", () => {

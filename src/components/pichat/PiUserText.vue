@@ -52,7 +52,8 @@ onBeforeUnmount(() => {
 watch(
   () => props.text,
   () => {
-    expanded.value = false;
+    // Only the measurement is refreshed; an expanded message stays expanded until
+    // the technician clicks Show less.
     nextTick(measure);
   },
 );

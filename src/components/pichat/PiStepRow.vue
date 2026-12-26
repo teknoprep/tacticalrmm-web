@@ -1,6 +1,6 @@
 <template>
   <div class="pi-step" :class="{ 'pi-step--open': isOpen, 'pi-step--failed': failed, 'pi-step--live': running }">
-    <button type="button" class="pi-step-head" :aria-expanded="isOpen" @click="isOpen = !isOpen">
+    <button type="button" class="pi-step-head" :aria-expanded="isOpen" @click="emit('toggle')">
       <span class="pi-step-status" aria-hidden="true">
         <span v-if="running" class="pi-step-spinner"></span>
         <svg v-else-if="failed" viewBox="0 0 16 16" width="13" height="13">
@@ -50,25 +50,20 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from "vue";
+import { computed } from "vue";
 import { highlightShell } from "@/utils/chatMarkdown";
 import { formatStepTime } from "@/utils/transcriptGroups";
 import { copyOutput } from "@/utils/helpers";
 
 const props = defineProps({
   step: { type: Object, required: true },
-  autoOpen: Boolean,
+  open: Boolean,
   now: { type: Number, default: 0 },
 });
+const emit = defineEmits(["toggle"]);
 
 const tool = computed(() => props.step.tool || {});
-const isOpen = ref(!!props.autoOpen);
-watch(
-  () => props.autoOpen,
-  (v) => {
-    isOpen.value = !!v;
-  },
-);
+const isOpen = computed(() => !!props.open);
 
 const running = computed(() => tool.value.done === false);
 const failed = computed(() => !!tool.value.isError);

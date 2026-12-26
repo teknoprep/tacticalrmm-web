@@ -44,25 +44,60 @@
         <PiStepRow
           v-else
           :step="it"
-          :auto-open="autoOpenFor(it)"
+          :open="isStepOpen(it)"
           :now="now"
+          @toggle="toggleStep(it.key)"
         />
       </template>
     </div>
 
-    <button
-      v-if="!isOpen && hiddenCount > 0"
-      type="button"
-      class="pi-run-more"
-      @click="expanded = true"
-    >
-      Show {{ hiddenCount }} more {{ hiddenCount === 1 ? "step" : "steps" }}
-    </button>
+    <div v-if="hasFootControls" class="pi-run-foot">
+      <button
+        v-if="!isOpen && hiddenCount > 0"
+        type="button"
+        class="pi-run-more"
+        @click="showAllSteps"
+      >
+        Show {{ hiddenCount }} more {{ hiddenCount === 1 ? "step" : "steps" }}
+      </button>
+      <button
+        v-if="isOpen && live && earlierCount > 0 && !showAll"
+        type="button"
+        class="pi-run-more"
+        @click="showAllSteps"
+      >
+        Show {{ earlierCount }} earlier {{ earlierCount === 1 ? "step" : "steps" }}
+      </button>
+      <button
+        v-if="isOpen && live && showAll && !single"
+        type="button"
+        class="pi-run-more"
+        @click="showAll = false"
+      >
+        Show fewer steps
+      </button>
+      <button
+        v-if="isOpen && live && userOpen === true && !single"
+        type="button"
+        class="pi-run-more"
+        @click="hideRun"
+      >
+        Hide steps
+      </button>
+      <button
+        v-if="isOpen && !live && !single"
+        type="button"
+        class="pi-run-more"
+        @click="hideRun"
+      >
+        Show fewer steps
+      </button>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch } from "vue";
+import { ref, computed } from "vue";
 import PiMarkdown from "./PiMarkdown.vue";
 import PiThinking from "./PiThinking.vue";
 import PiStepRow from "./PiStepRow.vue";
@@ -74,19 +109,43 @@ const props = defineProps({
   now: { type: Number, default: 0 },
 });
 
-const expanded = ref(false);
+// null = default (open while live, folded when done); true/false = the technician's
+// explicit choice. Once they open or collapse a run, it stays that way until they
+// revert it - a new step or the run finishing never snaps it back.
+const userOpen = ref(null);
+const showAll = ref(false);
 const live = computed(() => !!props.run.running);
 const single = computed(() => (props.run.steps || []).length <= 1);
 const showHeader = computed(() => !single.value);
-const isOpen = computed(() => live.value || expanded.value);
-
-// A run that finishes folds itself back up, the way omp collapses its trace.
-watch(live, (now, was) => {
-  if (was && !now) expanded.value = false;
-});
+const isOpen = computed(() => (userOpen.value === null ? live.value : userOpen.value));
 
 function toggle() {
-  expanded.value = !expanded.value;
+  userOpen.value = !isOpen.value;
+  if (!userOpen.value) showAll.value = false;
+}
+
+function showAllSteps() {
+  userOpen.value = true;
+  showAll.value = true;
+}
+
+function hideRun() {
+  userOpen.value = false;
+  showAll.value = false;
+}
+
+// Step disclosures are stored here, not inside the row, so a step keeps its open state
+// when the run folds/unfolds or the newest step auto-opens as another call starts.
+const stepOpen = ref({});
+function isStepOpen(it) {
+  const explicit = stepOpen.value[it.key];
+  if (explicit !== undefined) return explicit;
+  return autoOpenFor(it);
+}
+function toggleStep(key) {
+  const item = (props.run.items || []).find((it) => it.key === key);
+  if (!item) return;
+  stepOpen.value = { ...stepOpen.value, [key]: !isStepOpen(item) };
 }
 
 const failedSteps = computed(() => (props.run.steps || []).filter((s) => s.tool?.isError));
@@ -101,7 +160,7 @@ const visibleItems = computed(() => {
   const items = props.run.items || [];
   if (single.value) return items;
   if (isOpen.value) {
-    if (!live.value) return items;
+    if (!live.value || showAll.value) return items;
     const stepPositions = [];
     items.forEach((it, idx) => {
       if (it.type === "step") stepPositions.push(idx);
@@ -121,6 +180,17 @@ const hiddenCount = computed(() => {
   if (isOpen.value || single.value) return 0;
   const total = (props.run.steps || []).length;
   return Math.max(0, total - failedSteps.value.length);
+});
+
+const earlierCount = computed(() => {
+  if (!live.value || !isOpen.value || single.value) return 0;
+  return Math.max(0, (props.run.steps || []).length - LIVE_STEPS);
+});
+
+const hasFootControls = computed(() => {
+  if (!isOpen.value) return hiddenCount.value > 0;
+  if (live.value) return (earlierCount.value > 0 && !showAll.value) || showAll.value || userOpen.value === true;
+  return !single.value;
 });
 
 function autoOpenFor(it) {
@@ -256,8 +326,13 @@ const meta = computed(() => {
 .pi-run-note--important {
   color: var(--warn);
 }
-.pi-run-more {
+.pi-run-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
   margin: 2px 0 0 16px;
+}
+.pi-run-more {
   padding: 0;
   background: none;
   border: 0;
