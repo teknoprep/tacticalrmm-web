@@ -4784,11 +4784,11 @@ export default {
       primeCompletionAudio();
       // TYPED WHILE IT IS WORKING = A STEER (owner, 2026-09-30). The message goes into the
       // turn that is running, and the assistant takes it into account at its next step -
-      // a correction or extra instruction, not a separate job. (Typed while idle it is a
-      // new prompt, below.) If the bridge finds the assistant between runs, where a steer
-      // cannot land, it queues the message as "next" and says so (queued_instead).
+      // a correction or extra instruction, not a separate job. `serverRunning` covers the
+      // brief gap after an agent_end where the turn is still alive (recovery, auto-continue,
+      // between delegated steps); the bridge holds the steer for the next model run.
       // A / window command is answered by the bridge instantly, so it is never a steer.
-      if (streaming.value && !looksLikeCommand(text)) {
+      if ((streaming.value || serverRunning) && !looksLikeCommand(text)) {
         const outgoingS = text || "(see attached file)";
         messages.value.push({
           role: "user",
