@@ -571,26 +571,24 @@
           </div>
         </q-menu>
       </q-btn>
-      <!-- LIVE OPERATOR BROWSER. The AI's browser runs on the Operator workstation; this
-           opens a floating interactive view of that screen so a technician can watch and
-           click/sign in directly (the same role as Tern's browser picture-in-picture).
-           Auto-opens the first time the AI uses an operator_* tool. -->
+      <!-- LIVE SHARED BROWSER. A real headless Chromium shared by the AI and the technician.
+           The panel shows only the page (not a remote desktop); the technician can click,
+           type, log in or pop it out, and the AI keeps the same browser session. -->
       <q-btn
-        v-if="operatorMachine"
+        v-if="browserAvailable"
         flat
         dense
         no-caps
-        :color="operatorPanelOpen ? 'primary' : 'white'"
+        :color="browserPanelOpen ? 'primary' : 'white'"
         icon="public"
         label="Browser"
         class="q-mr-sm"
         data-test="pi-browser-toggle"
-        aria-label="Live operator browser"
-        @click="toggleOperatorPanel"
+        aria-label="Live shared browser"
+        @click="toggleBrowserPanel"
       >
         <q-tooltip>
-          {{ operatorPanelOpen ? "Hide" : "Open" }} the live, interactive Operator browser
-          ({{ operatorMachine.hostname }})
+          {{ browserPanelOpen ? "Hide" : "Open" }} the live shared browser
         </q-tooltip>
       </q-btn>
       <!-- PEOPLE ON THIS WINDOW. Always in the bar: white "1" when you are the only one
@@ -1401,15 +1399,15 @@
       </q-card>
     </q-dialog>
 
-    <!-- LIVE OPERATOR BROWSER, picture-in-picture over the chat. It is the real
-         MeshCentral Take Control session, not a screenshot: clicks, typing and sign-in
-         work directly in the panel. Deferred until the AI actually touches the operator
-         or the technician opens it from the Browser button. -->
+    <!-- LIVE SHARED BROWSER, picture-in-picture over the chat. A real page viewport
+         streamed from the bridge's Chromium; the AI drives the same page and can hand
+         login/MFA to the technician in this panel or its pop-out window. -->
     <PiBrowserPip
-      v-if="operatorPanelOpen && operatorMachine"
-      :agent-id="operatorMachine.agent_id"
-      :hostname="operatorMachine.hostname"
-      @close="closeOperatorPanel"
+      v-if="browserPanelOpen"
+      :state="browserState"
+      :frame="browserFrame"
+      @action="sendBrowserAction"
+      @close="closeBrowserPanel"
     />
     </div><!-- /pi-main -->
 
@@ -3145,30 +3143,42 @@ export default {
     const desktopAllowed = ref(false);
     const desktopMachines = ref([]);
     const desktopBusy = ref(false);
-    // The Operator workstation(s) this chat may drive, from the server's hello. The live
-    // browser panel borrows MeshCentral Take Control for that workstation, so a technician
-    // can interact with the same browser the AI is using (MFA, sign-in, reading a page).
-    const operatorMachines = ref([]);
-    const operatorMachine = computed(() => operatorMachines.value[0] || null);
-    const operatorPanelOpen = ref(false);
-    const operatorPanelDismissed = ref(false);
-    const operatorPanelAutoOpened = ref(false);
-    function openOperatorPanel() {
-      operatorPanelOpen.value = true;
-      operatorPanelDismissed.value = false;
+    // Shared live browser (bridge + trmm-prod-browser): the AI and the technician share one
+    // page/context. The bridge sends browser_state / browser_frame frames; actions go back
+    // over the same chat WebSocket.
+    const browserAvailable = ref(false);
+    const browserPanelOpen = ref(false);
+    const browserPanelDismissed = ref(false);
+    const browserPanelAutoOpened = ref(false);
+    const browserState = ref({ url: "", title: "", loading: false, width: 1024, height: 768, error: "" });
+    const browserFrame = ref("");
+    function sendBrowserAction(action) {
+      if (!ws || !connected.value) return;
+      try { ws.send(JSON.stringify(action)); } catch { /* socket gone */ }
     }
-    function closeOperatorPanel() {
-      operatorPanelOpen.value = false;
-      operatorPanelDismissed.value = true;
+    function openBrowserPanel() {
+      browserPanelOpen.value = true;
+      browserPanelDismissed.value = false;
+      sendBrowserAction({
+        type: "browser_open",
+        width: Number(browserState.value.width) || 1024,
+        height: Number(browserState.value.height) || 768,
+      });
     }
-    function toggleOperatorPanel() {
-      if (operatorPanelOpen.value) closeOperatorPanel();
-      else openOperatorPanel();
+    function closeBrowserPanel() {
+      browserPanelOpen.value = false;
+      browserPanelDismissed.value = true;
+      browserFrame.value = "";
+      sendBrowserAction({ type: "browser_close" });
     }
-    function maybeAutoOpenOperatorBrowser() {
-      if (!operatorMachine.value || operatorPanelDismissed.value || operatorPanelAutoOpened.value) return;
-      operatorPanelAutoOpened.value = true;
-      operatorPanelOpen.value = true;
+    function toggleBrowserPanel() {
+      if (browserPanelOpen.value) closeBrowserPanel();
+      else openBrowserPanel();
+    }
+    function maybeAutoOpenBrowserPanel() {
+      if (!browserAvailable.value || browserPanelDismissed.value || browserPanelAutoOpened.value) return;
+      browserPanelAutoOpened.value = true;
+      openBrowserPanel();
     }
     // Auto-TOTP (ticket windows): the bridge owns the value and remembers it per window.
     const autototpAllowed = ref(false);
@@ -3764,7 +3774,7 @@ export default {
           break;
         }
         case "tool_execution_start": {
-          if (String(e.toolName || "").startsWith("operator_")) maybeAutoOpenOperatorBrowser();
+          if (String(e.toolName || "").startsWith("browser_")) maybeAutoOpenBrowserPanel();
           const a = ensureAssistant();
           const act = toolActivity(e.toolName, e.args);
           // The same readable description feeds the live "what is it doing" line and the
@@ -4055,8 +4065,13 @@ export default {
               if (m.judge_mode) judgeMode.value = m.judge_mode;
               if (m.desktop_allowed !== undefined) desktopAllowed.value = !!m.desktop_allowed;
               if (Array.isArray(m.desktop_machines)) desktopMachines.value = m.desktop_machines;
-              if (Array.isArray(m.operator_machines)) {
-                operatorMachines.value = m.operator_machines.filter((x) => x && x.agent_id);
+              browserAvailable.value = !!m.browser_panel;
+              if (browserAvailable.value && browserPanelOpen.value) {
+                sendBrowserAction({
+                  type: "browser_open",
+                  width: Number(browserState.value.width) || 1024,
+                  height: Number(browserState.value.height) || 768,
+                });
               }
               applySummarizeState(m.auto_summarize, m.auto_summarize_tokens, m.auto_summarize_inherited, m.auto_summarize_inherited_tokens);
               // A resumed chat keeps the label it was given, so "Continue" from AI History
@@ -4420,6 +4435,16 @@ export default {
             } else if (m.type === "allow_email_state") {
               // Same as above: the bridge narrates it once, for both surfaces.
               allowEmail.value = m.value;
+            } else if (m.type === "browser_show") {
+              maybeAutoOpenBrowserPanel();
+            } else if (m.type === "browser_state") {
+              browserState.value = { ...browserState.value, ...m };
+              if (m.open === false) browserFrame.value = "";
+            } else if (m.type === "browser_frame" && m.data) {
+              browserFrame.value = `data:image/jpeg;base64,${m.data}`;
+            } else if (m.type === "browser_popout_ready" && m.token) {
+              const w = window.open(`/pi-browser/${m.token}`, "_blank", "popup=yes,width=1280,height=900,resizable=yes");
+              if (!w) notifyError("Popup blocked - allow popups for this site to open the browser in its own window.");
             } else if (m.type === "run_state") {
               // The bridge's word on whether the technician's turn is still in progress.
               serverRunning = !!m.streaming;
@@ -5533,10 +5558,13 @@ export default {
       desktopMachines,
       desktopBusy,
       sendDesktopControl,
-      operatorMachine,
-      operatorPanelOpen,
-      toggleOperatorPanel,
-      closeOperatorPanel,
+      browserAvailable,
+      browserPanelOpen,
+      browserState,
+      browserFrame,
+      sendBrowserAction,
+      toggleBrowserPanel,
+      closeBrowserPanel,
       autototpAllowed,
       autoTotp,
       judgeModeAllowed,

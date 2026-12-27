@@ -98,6 +98,14 @@ const routes = [
   },
 
   {
+    path: "/pi-browser/:token",
+    name: "PiBrowserWindow",
+    component: () => import("@/views/PiBrowserWindow.vue"),
+    meta: {
+      requireAuth: true,
+    },
+  },
+  {
     path: "/ai-procedures",
     name: "AIProcedures",
     component: () => import("@/views/AIProcedures.vue"),
@@ -195,6 +203,13 @@ const routes = [
         }
       }
     },
+  },
+  {
+    // BlueCloud security scans: scope, plans, runs, findings, reports, ask AI.
+    path: "/security",
+    name: "SecurityScans",
+    component: () => import("@/views/SecurityScans.vue"),
+    meta: { requireAuth: true },
   },
   { path: "/:catchAll(.*)", component: () => import("@/views/NotFound.vue") },
 ];
