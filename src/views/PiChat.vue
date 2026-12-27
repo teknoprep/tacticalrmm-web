@@ -571,6 +571,28 @@
           </div>
         </q-menu>
       </q-btn>
+      <!-- LIVE OPERATOR BROWSER. The AI's browser runs on the Operator workstation; this
+           opens a floating interactive view of that screen so a technician can watch and
+           click/sign in directly (the same role as Tern's browser picture-in-picture).
+           Auto-opens the first time the AI uses an operator_* tool. -->
+      <q-btn
+        v-if="operatorMachine"
+        flat
+        dense
+        no-caps
+        :color="operatorPanelOpen ? 'primary' : 'white'"
+        icon="public"
+        label="Browser"
+        class="q-mr-sm"
+        data-test="pi-browser-toggle"
+        aria-label="Live operator browser"
+        @click="toggleOperatorPanel"
+      >
+        <q-tooltip>
+          {{ operatorPanelOpen ? "Hide" : "Open" }} the live, interactive Operator browser
+          ({{ operatorMachine.hostname }})
+        </q-tooltip>
+      </q-btn>
       <!-- PEOPLE ON THIS WINDOW. Always in the bar: white "1" when you are the only one
            here, RED with you + everyone else once anyone else is attached. Clicking opens
            the Access dialog (who drives, who watches, seat grants, capabilities). -->
@@ -1378,6 +1400,17 @@
         </q-card-section>
       </q-card>
     </q-dialog>
+
+    <!-- LIVE OPERATOR BROWSER, picture-in-picture over the chat. It is the real
+         MeshCentral Take Control session, not a screenshot: clicks, typing and sign-in
+         work directly in the panel. Deferred until the AI actually touches the operator
+         or the technician opens it from the Browser button. -->
+    <PiBrowserPip
+      v-if="operatorPanelOpen && operatorMachine"
+      :agent-id="operatorMachine.agent_id"
+      :hostname="operatorMachine.hostname"
+      @close="closeOperatorPanel"
+    />
     </div><!-- /pi-main -->
 
     <!-- PROMPT QUEUE PANEL. Per conversation: it survives refresh, reconnect and
@@ -2100,13 +2133,14 @@ import PiWorkRun from "@/components/pichat/PiWorkRun.vue";
 import PiThinking from "@/components/pichat/PiThinking.vue";
 import PiUserText from "@/components/pichat/PiUserText.vue";
 import PiNote from "@/components/pichat/PiNote.vue";
+import PiBrowserPip from "@/components/pichat/PiBrowserPip.vue";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "@/css/pichat.css";
 
 export default {
   name: "PiChat",
-  components: { TacticalDropdown, PiMarkdown, PiWorkRun, PiThinking, PiUserText, PiNote },
+  components: { TacticalDropdown, PiMarkdown, PiWorkRun, PiThinking, PiUserText, PiNote, PiBrowserPip },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -3111,6 +3145,31 @@ export default {
     const desktopAllowed = ref(false);
     const desktopMachines = ref([]);
     const desktopBusy = ref(false);
+    // The Operator workstation(s) this chat may drive, from the server's hello. The live
+    // browser panel borrows MeshCentral Take Control for that workstation, so a technician
+    // can interact with the same browser the AI is using (MFA, sign-in, reading a page).
+    const operatorMachines = ref([]);
+    const operatorMachine = computed(() => operatorMachines.value[0] || null);
+    const operatorPanelOpen = ref(false);
+    const operatorPanelDismissed = ref(false);
+    const operatorPanelAutoOpened = ref(false);
+    function openOperatorPanel() {
+      operatorPanelOpen.value = true;
+      operatorPanelDismissed.value = false;
+    }
+    function closeOperatorPanel() {
+      operatorPanelOpen.value = false;
+      operatorPanelDismissed.value = true;
+    }
+    function toggleOperatorPanel() {
+      if (operatorPanelOpen.value) closeOperatorPanel();
+      else openOperatorPanel();
+    }
+    function maybeAutoOpenOperatorBrowser() {
+      if (!operatorMachine.value || operatorPanelDismissed.value || operatorPanelAutoOpened.value) return;
+      operatorPanelAutoOpened.value = true;
+      operatorPanelOpen.value = true;
+    }
     // Auto-TOTP (ticket windows): the bridge owns the value and remembers it per window.
     const autototpAllowed = ref(false);
     const autoTotp = ref(false);
@@ -3705,6 +3764,7 @@ export default {
           break;
         }
         case "tool_execution_start": {
+          if (String(e.toolName || "").startsWith("operator_")) maybeAutoOpenOperatorBrowser();
           const a = ensureAssistant();
           const act = toolActivity(e.toolName, e.args);
           // The same readable description feeds the live "what is it doing" line and the
@@ -3995,6 +4055,9 @@ export default {
               if (m.judge_mode) judgeMode.value = m.judge_mode;
               if (m.desktop_allowed !== undefined) desktopAllowed.value = !!m.desktop_allowed;
               if (Array.isArray(m.desktop_machines)) desktopMachines.value = m.desktop_machines;
+              if (Array.isArray(m.operator_machines)) {
+                operatorMachines.value = m.operator_machines.filter((x) => x && x.agent_id);
+              }
               applySummarizeState(m.auto_summarize, m.auto_summarize_tokens, m.auto_summarize_inherited, m.auto_summarize_inherited_tokens);
               // A resumed chat keeps the label it was given, so "Continue" from AI History
               // lands in a window that still knows what it is.
@@ -5470,6 +5533,10 @@ export default {
       desktopMachines,
       desktopBusy,
       sendDesktopControl,
+      operatorMachine,
+      operatorPanelOpen,
+      toggleOperatorPanel,
+      closeOperatorPanel,
       autototpAllowed,
       autoTotp,
       judgeModeAllowed,
@@ -5674,13 +5741,14 @@ export default {
   flex-direction: row;
   position: relative;
 }
-.pi-main {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
+ .pi-main {
+   position: relative;
+   flex: 1 1 0;
+   min-width: 0;
+   min-height: 0;
+   display: flex;
+   flex-direction: column;
+ }
 .pi-messages {
   flex: 1 1 0;
   min-height: 0;
