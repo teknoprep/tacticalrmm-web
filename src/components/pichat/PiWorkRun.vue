@@ -41,6 +41,19 @@
             :important="it.important"
           />
         </div>
+        <div v-else-if="isDelegateStep(it)" class="pi-run-agents">
+          <div v-if="workersForTool(it.tool).length > 1" class="pi-run-agents-head">
+            {{ workersForTool(it.tool).length }} parallel jobs
+          </div>
+          <PiAgentCard
+            v-for="w in workersForTool(it.tool)"
+            :key="w.id"
+            :worker="w"
+            :now="now"
+            :open="isWorkerOpen(w.id)"
+            @toggle="toggleWorker(w.id)"
+          />
+        </div>
         <PiStepRow
           v-else
           :step="it"
@@ -102,6 +115,7 @@ import PiMarkdown from "./PiMarkdown.vue";
 import PiThinking from "./PiThinking.vue";
 import PiStepRow from "./PiStepRow.vue";
 import PiNote from "./PiNote.vue";
+import PiAgentCard from "./PiAgentCard.vue";
 import { formatDuration, LIVE_STEPS } from "@/utils/transcriptGroups";
 
 const props = defineProps({
@@ -146,6 +160,69 @@ function toggleStep(key) {
   const item = (props.run.items || []).find((it) => it.key === key);
   if (!item) return;
   stepOpen.value = { ...stepOpen.value, [key]: !isStepOpen(item) };
+}
+
+// Delegate tool calls are shown as agent cards: one card per specialist job, all live at
+// once when the orchestrator forks several. Open state lives here so it survives a run
+// fold and new steps arriving.
+const workerOpen = ref({});
+function isWorkerOpen(id) {
+  return !!workerOpen.value[id];
+}
+function toggleWorker(id) {
+  workerOpen.value = { ...workerOpen.value, [id]: !workerOpen.value[id] };
+}
+function isDelegateStep(it) {
+  return it.type === "step" && it.tool?.name === "delegate";
+}
+function parseToolArgs(tool) {
+  const raw = tool?.args;
+  if (!raw) return {};
+  if (typeof raw === "object") return raw;
+  try { return JSON.parse(raw); } catch { return {}; }
+}
+function splitJobResults(text) {
+  const s = String(text || "");
+  const re = /^--- delegate job (\d+): (.+?) ---$/gm;
+  const matches = [...s.matchAll(re)];
+  if (!matches.length) return [];
+  return matches.map((m, i) => ({
+    role: m[2],
+    text: s.slice(m.index + m[0].length, matches[i + 1]?.index ?? s.length).trim(),
+  }));
+}
+function workersForTool(tool) {
+  if (!tool) return [];
+  if (Array.isArray(tool.workers) && tool.workers.length) return tool.workers;
+  if (tool.name !== "delegate") return [];
+  const a = parseToolArgs(tool);
+  const jobs = Array.isArray(a?.tasks) && a.tasks.length
+    ? a.tasks.map((t) => ({ role: t?.role || "", task: t?.task || "" }))
+    : [{ role: a?.role || "", task: a?.task || "" }];
+  const status = tool.done === false ? "running" : tool.isError ? "error" : "done";
+  const sections = jobs.length > 1 ? splitJobResults(tool.result) : [];
+  const startedAt = Number(tool.startedAt || 0);
+  const endedAt = Number(tool.endedAt || 0);
+  return jobs.map((j, i) => {
+    const answer = jobs.length > 1
+      ? (sections[i]?.text || "")
+      : String(tool.result || "");
+    return {
+      id: `hist:${tool.id || "delegate"}:${i}`,
+      role: j.role || "specialist",
+      model: "",
+      modelLabel: "",
+      task: j.task || "",
+      status,
+      startedAt,
+      endedAt,
+      done: status !== "running",
+      steps: [],
+      text: "",
+      result: tool.isError ? "" : answer,
+      error: tool.isError ? String(tool.result || "Specialist failed") : "",
+    };
+  });
 }
 
 const failedSteps = computed(() => (props.run.steps || []).filter((s) => s.tool?.isError));
@@ -325,6 +402,18 @@ const meta = computed(() => {
 }
 .pi-run-note--important {
   color: var(--warn);
+}
+.pi-run-agents {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 0;
+}
+.pi-run-agents-head {
+  font-size: 11px;
+  color: var(--t3);
+  padding-left: 2px;
 }
 .pi-run-foot {
   display: flex;

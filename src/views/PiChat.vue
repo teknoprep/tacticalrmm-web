@@ -3578,6 +3578,78 @@ export default {
       return messages.value[currentIdx];
     }
 
+    function findToolById(id) {
+      if (!id) return null;
+      for (let i = messages.value.length - 1; i >= 0; i--) {
+        const t = (messages.value[i]?.tools || []).find((x) => x.id === id);
+        if (t) return t;
+      }
+      return null;
+    }
+
+    function handleWorkerEvent(m) {
+      const tool = findToolById(String(m.parentId || "")) || findToolById(String(m.id || ""));
+      if (!tool) return;
+      if (!Array.isArray(tool.workers)) tool.workers = [];
+      let w = tool.workers.find((x) => x.id === m.id);
+      if (!w) {
+        w = {
+          id: m.id,
+          role: m.role || "specialist",
+          model: m.model || "",
+          modelLabel: m.modelLabel || "",
+          task: m.task || "",
+          status: "running",
+          startedAt: Number(m.startedAt || Date.now()),
+          steps: [],
+          activity: "",
+          text: "",
+        };
+        tool.workers.push(w);
+      }
+      if (m.phase === "start") {
+        w.role = m.role || w.role;
+        w.model = m.model || w.model;
+        w.modelLabel = m.modelLabel || w.modelLabel;
+        if (m.task) w.task = m.task;
+        if (m.startedAt) w.startedAt = Number(m.startedAt);
+        w.status = "running";
+      } else if (m.phase === "text") {
+        w.text = String(m.text || "");
+      } else if (m.phase === "tool_start") {
+        w.activity = `${m.tool || "tool"}${m.detail ? ` \u00b7 ${m.detail}` : ""}`;
+        w.steps.push({
+          id: `${m.id}:t${w.steps.length}`,
+          tool: {
+            name: m.tool || "tool",
+            detail: m.detail || "",
+            args: m.args || "",
+            result: "",
+            done: false,
+            isError: false,
+          },
+          startedAt: Number(m.at || Date.now()),
+        });
+      } else if (m.phase === "tool_end") {
+        w.activity = `${m.tool || "tool"}${m.isError ? " failed" : " done"}`;
+        const st = [...w.steps].reverse().find((x) => x.tool?.name === m.tool && x.tool?.done === false);
+        if (st) {
+          st.tool.done = true;
+          st.tool.isError = !!m.isError;
+          st.tool.result = String(m.result || "");
+          st.tool.endedAt = Number(m.at || Date.now());
+        }
+      } else if (m.phase === "end") {
+        w.status = m.ok === false ? "error" : "done";
+        w.done = true;
+        w.endedAt = Number(m.endedAt || Date.now());
+        w.text = String(m.text || w.text || "");
+        w.error = String(m.error || "");
+        w.activity = "";
+      }
+      scrollToBottom();
+    }
+
     function handleAgentEvent(e) {
       switch (e.type) {
         case "message_start":
@@ -4120,6 +4192,8 @@ export default {
               scrollToBottom();
             } else if (m.type === "agent_event") {
               handleAgentEvent(m.event);
+            } else if (m.type === "worker_event") {
+              handleWorkerEvent(m);
             } else if (m.type === "secret_reveal") {
               revealed.value = { username: m.username, value: m.value, notice: m.notice };
             } else if (m.type === "approval_request") {

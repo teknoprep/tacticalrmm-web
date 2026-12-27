@@ -127,6 +127,33 @@ describe("PiWorkRun", () => {
     expect(w.text()).not.toContain("out-a");
   });
 
+  it("renders one delegate call with several tasks as parallel live job cards", async () => {
+    const delegate = tool("d", {
+      name: "delegate",
+      label: "Delegate",
+      args: JSON.stringify({
+        tasks: [
+          { role: "scout", task: "Inspect PBX logs" },
+          { role: "researcher", task: "Find the vendor docs" },
+        ],
+      }),
+      result:
+        "--- delegate job 1: scout ---\nFailing service: asterisk\n\n" +
+        "--- delegate job 2: researcher ---\nDocs: check SIP peer config",
+    });
+    const w = mount(PiWorkRun, { props: { run: run({ tools: [delegate] }) } });
+    expect(w.text()).toContain("2 parallel jobs");
+    expect(w.text()).toContain("SCOUT");
+    expect(w.text()).toContain("RESEARCHER");
+    expect(w.text()).toContain("Inspect PBX logs");
+    expect(w.text()).toContain("Find the vendor docs");
+
+    await w.find(".pi-agent-head").trigger("click");
+    await nextTick();
+    expect(w.text()).toContain("Inspect PBX logs");
+    expect(w.text()).toContain("Failing service: asterisk");
+  });
+
   it("skips the header for a single-step run", () => {
     const w = mount(PiWorkRun, { props: { run: run({ tools: [tool("a")] }) } });
     expect(w.find(".pi-run-head").exists()).toBe(false);
