@@ -110,6 +110,179 @@
       </template>
     </q-table>
 
+    <!-- Claude API key rotation -->
+    <settings-section
+      dense
+      title="Claude API key rotation"
+      tip="Anthropic cannot create API keys through its API, so keys are made by hand in the Console (7 days at most) and added to the pool below. Every day the server reads each pool key's expiry through the admin key, keeps the Anthropic provider on the usable key that lasts longest, and warns by email and in the debug log when coverage runs low. It never blanks the provider's key. The switches here are saved with Save at the bottom; the pool saves immediately."
+    >
+      <template #action>
+        <q-btn
+          dense
+          flat
+          icon="sync"
+          label="Sync now"
+          no-caps
+          :loading="rotationRunning"
+          @click="syncRotationNow"
+        >
+          <q-tooltip>Runs the daily job now, with the settings as last saved.</q-tooltip>
+        </q-btn>
+      </template>
+    </settings-section>
+    <q-card-section class="row q-gutter-md items-center">
+      <q-checkbox
+        :model-value="settings.ai_key_rotation_enabled"
+        label="Rotate the Claude API key daily"
+        @update:model-value="update('ai_key_rotation_enabled', $event)"
+      />
+      <q-input
+        :model-value="settings.ai_key_rotation_lead_days"
+        outlined
+        dense
+        type="number"
+        min="1"
+        max="30"
+        style="width: 260px"
+        label="Switch when fewer than N days remain"
+        @update:model-value="update('ai_key_rotation_lead_days', Number($event))"
+      />
+    </q-card-section>
+    <div class="row q-col-gutter-sm q-mb-sm items-center">
+      <div class="col-12 col-md-7">
+        <q-input
+          :model-value="settings.ai_anthropic_admin_key || ''"
+          outlined
+          dense
+          type="password"
+          autocomplete="new-password"
+          label="Anthropic admin / programmatic key (sk-ant-admin…)"
+          hint="Leave empty to keep the saved key. Never shown again once saved."
+          @update:model-value="setAdminKey"
+        >
+          <template v-if="settings.ai_anthropic_admin_key_set" #append>
+            <q-badge v-if="settings.clear_ai_anthropic_admin_key" color="orange">
+              will be cleared on Save
+            </q-badge>
+            <q-badge v-else color="green">key set &#10003;</q-badge>
+            <q-btn
+              v-if="!settings.clear_ai_anthropic_admin_key"
+              dense
+              flat
+              no-caps
+              size="sm"
+              label="Clear key"
+              class="q-ml-xs"
+              @click="update('clear_ai_anthropic_admin_key', true)"
+            >
+              <q-tooltip>Remove the saved admin key when you press Save. Rotation stops until a new one is set.</q-tooltip>
+            </q-btn>
+            <q-btn
+              v-else
+              dense
+              flat
+              no-caps
+              size="sm"
+              label="Undo"
+              class="q-ml-xs"
+              @click="update('clear_ai_anthropic_admin_key', false)"
+            />
+          </template>
+        </q-input>
+      </div>
+    </div>
+    <q-checkbox
+      :model-value="settings.ai_key_rotation_archive_retired"
+      color="orange"
+      label="Archive retired keys automatically (permanent)"
+      @update:model-value="update('ai_key_rotation_archive_retired', $event)"
+    />
+    <div class="text-caption text-orange-9 q-mb-sm">
+      Archiving cannot be undone in the Anthropic Console. A retired key is archived 24 hours
+      after it stops being used, and never while it is the key in use.
+    </div>
+
+    <q-banner
+      v-if="rotationStatus.last_run"
+      dense
+      :class="rotationBad ? 'bg-red-1 text-red-9' : 'bg-grey-2 text-grey-9'"
+      class="q-mb-sm"
+    >
+      <div>
+        <b>{{ rotationCoverageText }}</b> &middot; {{ rotationStatus.live_keys || 0 }}
+        {{ rotationStatus.live_keys === 1 ? "key" : "keys" }} live &middot; last run
+        {{ new Date(rotationStatus.last_run).toLocaleString() }}
+      </div>
+      <div v-if="rotationRunning" class="text-weight-medium">
+        Queued / running&hellip; checking again every 2 seconds.
+      </div>
+      <div v-if="rotationStatus.error">{{ rotationStatus.error }}</div>
+      <div v-else-if="rotationStatus.reason">Skipped: {{ rotationStatus.reason }}</div>
+      <div v-if="rotationStale && rotationStatus.ok !== false">
+        The last run was more than 36 hours ago.
+      </div>
+    </q-banner>
+    <div v-else class="text-caption text-grey q-mb-sm">
+      {{ rotationRunning ? "Queued / running…" : "Rotation has not run yet." }}
+    </div>
+
+    <q-table
+      :rows="poolKeys"
+      :columns="poolColumns"
+      row-key="id"
+      dense
+      flat
+      wrap-cells
+      hide-bottom
+      no-data-label="No keys in the pool yet. Create a key in the Anthropic Console and add it below."
+      :pagination="{ rowsPerPage: 0 }"
+    >
+      <template #body-cell-status="props">
+        <q-td :props="props">
+          <q-chip dense :color="poolStatusColor(props.row.status)" text-color="white">
+            {{ props.row.status }}
+          </q-chip>
+          <q-icon v-if="props.row.last_error" name="warning" color="orange">
+            <q-tooltip>{{ props.row.last_error }}</q-tooltip>
+          </q-icon>
+        </q-td>
+      </template>
+      <template #body-cell-expires_at="props">
+        <q-td :props="props">
+          <span :class="expiryClass(props.row.expires_at)">{{ expiryCountdown(props.row.expires_at) }}</span>
+        </q-td>
+      </template>
+      <template #body-cell-in_use="props">
+        <q-td :props="props">
+          <q-badge v-if="props.row.in_use" color="blue">in use</q-badge>
+        </q-td>
+      </template>
+      <template #body-cell-actions="props">
+        <q-td :props="props">
+          <q-btn dense flat size="sm" icon="delete" color="red" @click="removePoolKey(props.row)" />
+        </q-td>
+      </template>
+    </q-table>
+    <div v-if="anthropicProvider" class="row q-col-gutter-sm q-mt-xs items-center">
+      <div class="col-12 col-sm-3">
+        <q-input v-model="newPoolKey.label" outlined dense label="Label (e.g. week 47)" />
+      </div>
+      <div class="col-12 col-sm-6">
+        <q-input
+          v-model="newPoolKey.api_key"
+          outlined
+          dense
+          type="password"
+          autocomplete="new-password"
+          label="API key (sk-ant-api03-…)"
+        />
+      </div>
+      <div class="col-12 col-sm-3">
+        <q-btn dense flat icon="add" label="Add to pool" no-caps @click="addPoolKey" />
+      </div>
+    </div>
+    <div v-else class="text-caption text-grey">Add an Anthropic provider above to build a key pool.</div>
+
     <!-- models -->
     <settings-section
       dense
@@ -1424,13 +1597,18 @@
 import AIReportSchedules from "@/components/modals/coresettings/AIReportSchedules.vue";
 import AIAgentGroups from "@/components/modals/coresettings/AIAgentGroups.vue";
 import AIRelayKeys from "@/components/modals/coresettings/AIRelayKeys.vue";
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { useQuasar } from "quasar";
 import {
   fetchAIProviders,
   saveAIProvider,
   editAIProvider,
   deleteAIProvider,
+  fetchAIProviderKeys,
+  addAIProviderKey,
+  deleteAIProviderKey,
+  runAIKeyRotation,
+  fetchCoreSettings,
   fetchAIModels,
   saveAIModel,
   editAIModel,
@@ -2074,6 +2252,7 @@ export default {
         value: p.id,
       }));
       loadAvailable();
+      loadPoolKeys();
     }
 
     function update(key, val) {
@@ -2138,6 +2317,129 @@ export default {
         ? (val || []).map((s) => String(s).trim()).filter(Boolean)
         : cleanList(val);
       writeScope(o);
+    }
+
+    // ---- Claude API key rotation (pool saves immediately; the switches save with Save) ----
+    const poolKeys = ref([]);
+    const newPoolKey = ref({ label: "", api_key: "" });
+    const rotationRunning = ref(false);
+    const rotationResult = ref(null); // set by "Sync now"; otherwise the status in settings
+    const anthropicProvider = computed(() => (providers.value || []).find((p) => p.name === "anthropic"));
+    const rotationStatus = computed(() => rotationResult.value || props.settings.ai_key_rotation_status || {});
+    const rotationStale = computed(() => {
+      const t = Date.parse(rotationStatus.value.last_run || "");
+      return !t || Date.now() - t > 36 * 3600 * 1000;
+    });
+    const rotationBad = computed(() => rotationStatus.value.ok === false || rotationStale.value);
+    const rotationCoverageText = computed(() => {
+      const d = rotationStatus.value.coverage_days;
+      if (d === null || d === undefined) return "No expiry on the live keys";
+      return `${d} ${d === 1 ? "day" : "days"} of coverage`;
+    });
+    const poolColumns = [
+      { name: "label", label: "Label", field: "label", align: "left" },
+      { name: "key_hint", label: "Key", field: "key_hint", align: "left" },
+      { name: "status", label: "Status", field: "status", align: "left" },
+      { name: "expires_at", label: "Expires", field: "expires_at", align: "left" },
+      { name: "in_use", label: "", field: "in_use", align: "center" },
+      { name: "actions", label: "", field: "actions", align: "right" },
+    ];
+    function poolStatusColor(s) {
+      return { active: "green", inactive: "grey", archived: "grey", expired: "red" }[s] || "blue-grey";
+    }
+    function expiryCountdown(iso) {
+      if (!iso) return "no expiry";
+      const ms = Date.parse(iso) - Date.now();
+      if (ms <= 0) return "expired";
+      const h = Math.floor(ms / 3600000);
+      return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : `${h}h`;
+    }
+    function expiryClass(iso) {
+      if (!iso) return "text-grey";
+      const ms = Date.parse(iso) - Date.now();
+      const lead = Number(props.settings.ai_key_rotation_lead_days) || 2;
+      if (ms <= 0) return "text-negative";
+      return ms < lead * 86400000 ? "text-orange-9" : "";
+    }
+    async function loadPoolKeys() {
+      if (!anthropicProvider.value) {
+        poolKeys.value = [];
+        return;
+      }
+      try {
+        poolKeys.value = await fetchAIProviderKeys(anthropicProvider.value.id);
+      } catch {
+        poolKeys.value = [];
+      }
+    }
+    async function addPoolKey() {
+      const f = newPoolKey.value;
+      if (!f.label.trim() || !f.api_key.trim()) {
+        notifyError("Give the key a label and paste the key");
+        return;
+      }
+      try {
+        await addAIProviderKey(anthropicProvider.value.id, f);
+        newPoolKey.value = { label: "", api_key: "" };
+        notifySuccess("Key added to the pool");
+        await loadPoolKeys();
+      } catch (e) {
+        notifyError(e?.response?.data || "Failed to add key");
+      }
+    }
+    function removePoolKey(row) {
+      $q.dialog({
+        title: "Remove key from the pool?",
+        message: `Remove ${row.label} from the pool? The key stays valid in the Anthropic Console.`,
+        cancel: true,
+        persistent: true,
+        ok: { label: "Remove", color: "negative" },
+      }).onOk(async () => {
+        try {
+          await deleteAIProviderKey(row.id);
+          await loadPoolKeys();
+        } catch (e) {
+          notifyError("Failed to remove key");
+        }
+      });
+    }
+    // "Sync now" only queues the job; poll the settings GET for the status it writes
+    // (up to 10 times, 2 s apart), then stop.
+    let rotationPollActive = true;
+    onBeforeUnmount(() => {
+      rotationPollActive = false;
+    });
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    async function syncRotationNow() {
+      rotationRunning.value = true;
+      try {
+        const before = rotationStatus.value.last_run || "";
+        const queued = await runAIKeyRotation();
+        let status = queued?.ai_key_rotation_status || {};
+        let finished = false;
+        for (let i = 0; i < 10 && rotationPollActive && !finished; i++) {
+          await sleep(2000);
+          const fresh = await fetchCoreSettings();
+          status = fresh.ai_key_rotation_status || status;
+          rotationResult.value = status;
+          finished = !!status.last_run && status.last_run !== before;
+        }
+        if (!rotationPollActive) return;
+        await loadPoolKeys();
+        if (!finished) {
+          notifySuccess("Sync is still queued or running - check the status again in a moment");
+        } else {
+          notifySuccess(status.ok ? "Key pool synced" : "Sync finished with a problem");
+        }
+      } catch (e) {
+        notifyError(e?.response?.data || "Sync failed");
+      } finally {
+        rotationRunning.value = false;
+      }
+    }
+    function setAdminKey(val) {
+      update("ai_anthropic_admin_key", val);
+      if (val) update("clear_ai_anthropic_admin_key", false);
     }
 
     // provider dialog
@@ -2322,6 +2624,22 @@ export default {
       setScopeList,
       alertList,
       setAlertList,
+      poolKeys,
+      poolColumns,
+      newPoolKey,
+      anthropicProvider,
+      rotationRunning,
+      rotationStatus,
+      rotationStale,
+      rotationBad,
+      rotationCoverageText,
+      poolStatusColor,
+      expiryCountdown,
+      expiryClass,
+      addPoolKey,
+      removePoolKey,
+      syncRotationNow,
+      setAdminKey,
       providerDialog,
       providerForm,
       addProvider,

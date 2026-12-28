@@ -119,6 +119,34 @@ export async function deleteAIProvider(id: number) {
   return data;
 }
 
+// Claude API key rotation: the key pool of the Anthropic provider, and "Sync now".
+// The key itself is write-only: lists carry only a hint, status and expiry.
+export async function fetchAIProviderKeys(providerId: number) {
+  const { data } = await axios.get(`${baseUrl}/ai/providers/${providerId}/keys/`);
+  return data;
+}
+
+export async function addAIProviderKey(providerId: number, key: Record<string, unknown>) {
+  const { data } = await axios.post(`${baseUrl}/ai/providers/${providerId}/keys/`, key);
+  return data;
+}
+
+export async function editAIProviderKey(id: number, key: Record<string, unknown>) {
+  const { data } = await axios.put(`${baseUrl}/ai/provider-keys/${id}/`, key);
+  return data;
+}
+
+export async function deleteAIProviderKey(id: number) {
+  const { data } = await axios.delete(`${baseUrl}/ai/provider-keys/${id}/`);
+  return data;
+}
+
+// Queues the job (202 { queued, ai_key_rotation_status }); poll fetchCoreSettings() for the result.
+export async function runAIKeyRotation() {
+  const { data } = await axios.post(`${baseUrl}/ai/key-rotation/run/`);
+  return data;
+}
+
 export async function fetchAIModels() {
   const { data } = await axios.get(`${baseUrl}/ai/models/`);
   return data;

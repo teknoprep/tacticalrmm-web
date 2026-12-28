@@ -196,6 +196,13 @@ const routes = [
       }
     },
   },
+  {
+    // BlueCloud security scans: scope, plans, runs, findings, reports, ask AI.
+    path: "/security",
+    name: "SecurityScans",
+    component: () => import("@/views/SecurityScans.vue"),
+    meta: { requireAuth: true },
+  },
   { path: "/:catchAll(.*)", component: () => import("@/views/NotFound.vue") },
 ];
 

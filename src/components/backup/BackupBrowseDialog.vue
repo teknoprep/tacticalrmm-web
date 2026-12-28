@@ -255,6 +255,197 @@
           @click="restoreFromImage"
         />
       </q-card-actions>
+
+      <!-- step 5: winimg backup: mount, then browse the mounted image (read-only) -->
+      <q-card-section v-if="step === 5">
+        <q-btn
+          flat
+          dense
+          no-caps
+          icon="arrow_back"
+          label="Backups"
+          data-test="wi-back"
+          @click="leaveWinimg"
+        />
+        <span class="q-ml-sm text-caption"
+          >{{ snapshot.hostname || (host && host.host) }} —
+          {{ snapshot.id }}</span
+        >
+        <q-chip dense square color="grey-8" text-color="white" icon="lock"
+          >read-only image</q-chip
+        >
+        <div v-if="!wiMounted" class="q-mt-sm">
+          <q-btn
+            no-caps
+            color="primary"
+            icon="eject"
+            label="Mount"
+            data-test="wi-mount"
+            :loading="working"
+            @click="mountWinimg"
+          />
+          <span class="q-ml-sm text-caption bk-muted"
+            >Opens the backup image read-only so you can look at its
+            files.</span
+          >
+        </div>
+        <template v-else>
+          <q-banner
+            v-if="session"
+            dense
+            :class="
+              sessionEnded ? 'bg-red-2 text-black' : 'bg-blue-1 text-black'
+            "
+            class="q-my-sm"
+          >
+            <q-spinner v-if="sessionBusy" size="xs" class="q-mr-sm" />
+            {{ bannerText }}
+          </q-banner>
+          <q-btn
+            flat
+            dense
+            no-caps
+            color="negative"
+            label="Unmount"
+            data-test="wi-unmount"
+            @click="unmountWinimg"
+          />
+          <q-banner
+            v-if="imgTruncated"
+            dense
+            class="bg-orange-2 text-black q-my-sm"
+          >
+            Truncated at 5000 entries
+          </q-banner>
+          <q-breadcrumbs class="q-my-sm" data-test="wi-breadcrumb">
+            <q-breadcrumbs-el
+              v-for="(c, i) in wiCrumbs"
+              :key="c.path"
+              :label="c.label"
+              :icon="i === 0 ? 'storage' : undefined"
+              class="cursor-pointer"
+              data-test="wi-crumb"
+              @click="wiOpen(c.path)"
+            />
+          </q-breadcrumbs>
+          <q-markup-table dense flat>
+            <thead>
+              <tr>
+                <th style="width: 40px"></th>
+                <th class="text-left">Name</th>
+                <th class="text-left">Type</th>
+                <th class="text-right">Size</th>
+                <th class="text-left">Modified</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="e in wiEntries"
+                :key="e.path"
+                data-test="wi-row"
+                :class="e.type === 'dir' ? 'cursor-pointer' : ''"
+                @click="e.type === 'dir' && wiOpen(e.path)"
+              >
+                <td @click.stop>
+                  <q-checkbox
+                    v-model="wiSelected"
+                    dense
+                    :val="e.path"
+                    data-test="wi-check"
+                  />
+                </td>
+                <td class="text-left">
+                  <q-icon
+                    :name="e.type === 'dir' ? 'folder' : 'description'"
+                    class="q-mr-xs"
+                  />{{ e.name }}
+                </td>
+                <td class="text-left">
+                  {{ e.type === "dir" ? "folder" : "file" }}
+                </td>
+                <td class="text-right text-no-wrap">
+                  {{ e.type === "dir" ? "" : humanBytes(e.size) }}
+                </td>
+                <td class="text-left text-no-wrap">{{ e.mtime }}</td>
+              </tr>
+              <tr v-if="!wiEntries.length && !working">
+                <td colspan="5" class="text-caption">This folder is empty.</td>
+              </tr>
+            </tbody>
+          </q-markup-table>
+          <div class="q-mt-md">
+            <div class="text-caption bk-muted">
+              Restore the {{ wiSelected.length }} selected item(s) to an agent.
+            </div>
+            <q-select
+              v-model="wiAgent"
+              dense
+              outlined
+              emit-value
+              map-options
+              :options="wiAgentOptions"
+              label="Target agent"
+              class="q-mt-xs"
+              data-test="wi-agent"
+            />
+            <q-input
+              v-model="wiDest"
+              dense
+              outlined
+              label="Destination folder (e.g. C:\Restored)"
+              class="q-mt-xs"
+              data-test="wi-dest"
+            />
+            <q-checkbox
+              v-model="wiOverwrite"
+              dense
+              label="Overwrite existing files"
+              class="q-mt-xs"
+              data-test="wi-overwrite"
+            />
+            <div>
+              <q-btn
+                no-caps
+                color="primary"
+                icon="settings_backup_restore"
+                label="Restore"
+                class="q-mt-sm"
+                data-test="wi-restore"
+                :disable="
+                  !wiSelected.length ||
+                  !wiAgent ||
+                  !wiDest.trim() ||
+                  sessionEnded
+                "
+                @click="wiConfirm = true"
+              />
+            </div>
+          </div>
+          <q-dialog v-model="wiConfirm">
+            <q-card v-if="wiConfirm" data-test="wi-confirm">
+              <q-card-section>
+                Restore {{ wiSelected.length }} item(s) to
+                <code>{{ wiDest }}</code> on {{ wiAgent }}.
+                {{
+                  wiOverwrite
+                    ? "Existing files WILL be overwritten."
+                    : "Existing files are kept."
+                }}
+              </q-card-section>
+              <q-card-actions align="right">
+                <q-btn flat no-caps label="Cancel" v-close-popup />
+                <q-btn
+                  no-caps
+                  color="primary"
+                  label="Confirm restore"
+                  data-test="wi-confirm-ok"
+                  @click="doWinimgRestore"
+                />
+              </q-card-actions>
+            </q-card>
+          </q-dialog>
+        </template>
+      </q-card-section>
     </q-card>
   </q-dialog>
 </template>
@@ -270,7 +461,9 @@ import {
   keepAliveImageSession,
   fetchBackupHosts,
   fetchBackupStorageHosts,
+  restoreImageFiles,
 } from "@/api/backup";
+import { fetchAgents } from "@/api/agents";
 import { humanBytes } from "@/components/backup/backupFormat";
 import BackupRestoreForm from "@/components/backup/BackupRestoreForm.vue";
 
@@ -427,6 +620,13 @@ export default {
 
     async function openSnapshot(row) {
       snapshot.value = row;
+      if ((row.tags || []).includes("winimg")) {
+        // winimg backups are block images: nothing to list until mounted
+        resetWinimg();
+        message.value = "";
+        step.value = 5;
+        return;
+      }
       ticked.value = [];
       expanded.value = [];
       truncated.value = false;
@@ -527,7 +727,7 @@ export default {
     }
 
     // one folder level inside the image; waits as long as the session is alive (a first open dumps the image)
-    async function ils(path) {
+    async function ils(path, raw = false) {
       message.value = "";
       working.value = true;
       try {
@@ -567,7 +767,7 @@ export default {
         if (r.truncated) imgTruncated.value = true;
         if (session.value && session.value.status === "ready")
           lastKeepAlive = Date.now();
-        return all.map(toNode);
+        return raw ? all : all.map(toNode);
       } catch (e) {
         const d = e && e.response && e.response.data;
         message.value = (d && d.detail) || "Browse request failed.";
@@ -575,6 +775,102 @@ export default {
       } finally {
         working.value = false;
       }
+    }
+
+    // ---- winimg: Mount, then a folder browser on the mounted image
+    const wiMounted = ref(false);
+    const wiPath = ref("/");
+    const wiEntries = ref([]);
+    const wiCrumbs = computed(() => {
+      const parts = wiPath.value.split("/").filter(Boolean);
+      let acc = "";
+      return [
+        { label: "Root", path: "/" },
+        ...parts.map((p) => ({ label: p, path: (acc += "/" + p) })),
+      ];
+    });
+    const wiSelected = ref([]);
+    const wiAgent = ref(null);
+    const wiAgents = ref([]);
+    const wiDest = ref("");
+    const wiOverwrite = ref(false);
+    const wiConfirm = ref(false);
+    const wiAgentOptions = computed(() =>
+      wiAgents.value.map((a) => ({
+        label: a.hostname || a.agent_id,
+        value: a.agent_id,
+      })),
+    );
+    async function loadWiAgents() {
+      try {
+        wiAgents.value = (await fetchAgents({ detail: false })) || [];
+      } catch (e) {
+        wiAgents.value = [];
+      }
+    }
+    async function doWinimgRestore() {
+      wiConfirm.value = false;
+      try {
+        await restoreImageFiles({
+          backend: props.storageId,
+          agent_id: wiAgent.value,
+          image_session: session.value.id,
+          image_path: imagePath.value,
+          paths: [...wiSelected.value],
+          target_path: wiDest.value.trim(),
+          overwrite: wiOverwrite.value,
+        });
+        $q.notify({ type: "positive", message: "Restore started" });
+        wiSelected.value = [];
+      } catch (e) {
+        /* interceptor notifies */
+      }
+    }
+    function resetWinimg() {
+      wiSelected.value = [];
+      stopSessionTimers();
+      session.value = null;
+      wiMounted.value = false;
+      wiPath.value = "/";
+      wiEntries.value = [];
+      imgTruncated.value = false;
+    }
+    async function wiOpen(path) {
+      const rows = await ils(path, true);
+      if (!rows) return false;
+      wiPath.value = path;
+      wiEntries.value = [...rows].sort(
+        (a, b) =>
+          (a.type === "dir" ? 0 : 1) - (b.type === "dir" ? 0 : 1) ||
+          String(a.name).localeCompare(String(b.name)),
+      );
+      return true;
+    }
+    async function mountWinimg() {
+      imagePath.value = snapshot.value.id;
+      imgTruncated.value = false;
+      if (await wiOpen("/")) {
+        wiMounted.value = true;
+        loadWiAgents();
+      } else stopSessionTimers(); // mount failed: the reason is in `message`
+    }
+    async function unmountWinimg() {
+      stopSessionTimers();
+      const s = session.value;
+      if (s) {
+        try {
+          await cancelImageSession(s.id);
+        } catch (e) {
+          /* interceptor notifies */
+        }
+      }
+      resetWinimg();
+      message.value = "";
+    }
+    async function leaveWinimg() {
+      if (wiMounted.value) await unmountWinimg();
+      message.value = "";
+      step.value = 2;
     }
 
     async function openImage(path) {
@@ -741,6 +1037,21 @@ export default {
       cancelSession,
       leaveImage,
       restoreFromImage,
+      wiMounted,
+      wiPath,
+      wiEntries,
+      wiCrumbs,
+      wiSelected,
+      wiAgent,
+      wiAgentOptions,
+      wiDest,
+      wiOverwrite,
+      wiConfirm,
+      doWinimgRestore,
+      wiOpen,
+      mountWinimg,
+      unmountWinimg,
+      leaveWinimg,
     };
   },
 };

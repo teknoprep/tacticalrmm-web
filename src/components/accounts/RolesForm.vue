@@ -251,9 +251,52 @@
               outlined
               dense
               use-chips
+              :disable="localRole.ai_no_models"
               label="Allowed AI models (empty = global default only)"
               class="col-12"
             />
+            <q-select
+              v-model="localRole.ai_allowed_groups"
+              :options="aiGroupOptions"
+              emit-value
+              map-options
+              multiple
+              outlined
+              dense
+              use-chips
+              :disable="localRole.ai_no_groups"
+              label="Allowed agent groups (empty = every enabled group)"
+              class="col-12 q-mt-sm"
+            >
+              <q-tooltip>
+                An agent group is a TEAM of models (Settings &rarr; Pi.dev AI &rarr; Agent
+                groups) a chat can run on. Limit this role to some of them, or tick NONE
+                below. An EMPTY selection means every enabled group &mdash; exactly how the
+                app behaved before this list existed.
+              </q-tooltip>
+            </q-select>
+            <q-checkbox
+              v-model="localRole.ai_no_groups"
+              label="NONE - no agent groups at all"
+              class="col-12"
+            >
+              <q-tooltip>
+                The group selection above is ignored: this role may not open a chat on ANY
+                team, and a relay key it issues cannot reach one either. Chats then run on
+                the allowed individual models only.
+              </q-tooltip>
+            </q-checkbox>
+            <q-checkbox
+              v-model="localRole.ai_no_models"
+              label="NONE - no individual AI models at all"
+              class="col-12"
+            >
+              <q-tooltip>
+                The model selection above is ignored: this role may not pick a model of its
+                own. A chat can then only run on an allowed agent group. Tick BOTH NONE boxes
+                and the role cannot open an AI window at all.
+              </q-tooltip>
+            </q-checkbox>
           </q-card-section>
           <div class="text-subtitle2">Core</div>
           <q-separator />
@@ -560,7 +603,7 @@
 <script>
 // composition imports
 import { computed, ref, watch, onMounted } from "vue";
-import { fetchAIModels } from "@/api/core";
+import { fetchAIAgentGroups, fetchAIModels } from "@/api/core";
 import { useStore } from "vuex";
 import { useDialogPluginComponent } from "quasar";
 import { saveRole, editRole } from "@/api/accounts";
@@ -587,8 +630,11 @@ export default {
     const { clientOptions } = useClientDropdown(true);
     const { siteOptions } = useSiteDropdown(true);
 
-    // AI model options for the allowed-models multiselect
+    // AI model options for the allowed-models multiselect, and the agent GROUPS
+    // (teams of models) for the allowed-groups multiselect. Both lists are limited by
+    // their own NONE checkbox - see core/ai_access.py for the exact rule.
     const aiModelOptions = ref([]);
+    const aiGroupOptions = ref([]);
     onMounted(async () => {
       try {
         const models = await fetchAIModels();
@@ -598,6 +644,17 @@ export default {
         }));
       } catch (e) {
         aiModelOptions.value = [];
+      }
+      try {
+        const data = await fetchAIAgentGroups();
+        aiGroupOptions.value = (data.groups || [])
+          .filter((g) => g.enabled)
+          .map((g) => ({
+            label: `${g.name} (${g.slug})`,
+            value: g.id,
+          }));
+      } catch (e) {
+        aiGroupOptions.value = [];
       }
     });
 
@@ -620,6 +677,9 @@ export default {
           can_manage_all_ai_tasks: false,
           can_view_ai_cost: false,
           ai_allowed_models: [],
+          ai_allowed_groups: [],
+          ai_no_groups: false,
+          ai_no_models: false,
           can_uninstall_agents: false,
           can_update_agents: false,
           can_edit_agent: false,
@@ -741,6 +801,7 @@ export default {
       clientOptions,
       siteOptions,
       aiModelOptions,
+      aiGroupOptions,
       hosted,
 
       onSubmit,

@@ -84,6 +84,30 @@
                 />
               </q-item-section>
             </q-item>
+            <q-item v-if="judgeModeAllowed" dense>
+              <q-item-section>
+                <q-item-label>Judge (admin)</q-item-label>
+                <q-item-label caption>
+                  Advisory: a refusal becomes a card you can overrule. Strict: a refusal is final.
+                  Off: no review. Anyone can type /go &lt;system&gt; for a 2-hour standing grant.
+                </q-item-label>
+                <q-btn-toggle
+                  v-model="judgeMode"
+                  class="q-mt-xs"
+                  dense
+                  no-caps
+                  unelevated
+                  size="sm"
+                  toggle-color="primary"
+                  :options="[
+                    { label: 'Advisory', value: 'advisory' },
+                    { label: 'Strict', value: 'strict' },
+                    { label: 'Off', value: 'off' },
+                  ]"
+                  @update:model-value="sendJudgeMode"
+                />
+              </q-item-section>
+            </q-item>
             <q-item v-if="isDecision && autototpAllowed" tag="label" dense>
               <q-item-section>
                 <q-item-label>Auto-TOTP</q-item-label>
@@ -2263,10 +2287,19 @@ export default {
           );
           continue;
         }
+        // THE DECLARED TYPE MUST MATCH THE BYTES. `file.type` is a guess from the extension,
+        // and shrinkImage() re-encodes a shrunk picture as PNG whatever the file was - so a
+        // photo attached as .jpg went to the provider as "image/jpeg" carrying PNG bytes (or
+        // the reverse), and the whole turn died with a 400 about the media type. The data URL
+        // is produced from these exact bytes, so its prefix is the truth.
+        const dataMime = (/^data:([^;,]+)[;,]/.exec(dataUrl) || [])[1] || "";
+        const imageMime = dataMime === "image/jpg" ? "image/jpeg" : dataMime;
         pendingFiles.value.push({
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           name: file.name || (isImage ? "screenshot.png" : "file.txt"),
-          mime: file.type || "application/octet-stream",
+          mime: isImage
+            ? imageMime || file.type || "image/png"
+            : file.type || "application/octet-stream",
           size: bytes,
           data: b64,
           preview: isImage ? dataUrl : "",
@@ -2426,6 +2459,8 @@ export default {
       if (c.name === "approve") return autoApprove.value ? "ON" : "OFF";
       if (c.name === "credentials") return autoCredential.value ? "ON" : "OFF";
       if (c.name === "totp") return autoTotp.value ? "ON" : "OFF";
+      if (c.name === "judge") return judgeMode.value.toUpperCase();
+      if (c.name === "go") return c.state ? String(c.state).toUpperCase() : "";
       if (c.name === "email") return allowEmail.value ? "ON" : "OFF";
       return "";
     }
@@ -2904,6 +2939,9 @@ export default {
     // Auto-TOTP (ticket windows): the bridge owns the value and remembers it per window.
     const autototpAllowed = ref(false);
     const autoTotp = ref(false);
+    // Judge mode (admin-only; the bridge re-checks): advisory | strict | off.
+    const judgeModeAllowed = ref(false);
+    const judgeMode = ref("advisory");
     // Auto-summarize: per window, on at 100k by default. The bridge owns the value and
     // remembers a change for this window only; the box shows thousands.
     const autoSummarize = ref(true);
@@ -3514,6 +3552,8 @@ export default {
               if (m.auto_credential !== undefined) autoCredential.value = !!m.auto_credential;
               if (m.autototp_allowed !== undefined) autototpAllowed.value = !!m.autototp_allowed;
               if (m.auto_totp !== undefined) autoTotp.value = !!m.auto_totp;
+              if (m.judge_mode_allowed !== undefined) judgeModeAllowed.value = !!m.judge_mode_allowed;
+              if (m.judge_mode) judgeMode.value = m.judge_mode;
               if (m.desktop_allowed !== undefined) desktopAllowed.value = !!m.desktop_allowed;
               if (Array.isArray(m.desktop_machines)) desktopMachines.value = m.desktop_machines;
               applySummarizeState(m.auto_summarize, m.auto_summarize_tokens, m.auto_summarize_inherited, m.auto_summarize_inherited_tokens);
@@ -3712,6 +3752,8 @@ export default {
               if (Array.isArray(m.machines)) desktopMachines.value = m.machines;
             } else if (m.type === "autototp_state") {
               autoTotp.value = !!m.value;
+            } else if (m.type === "judge_mode_state") {
+              if (m.value) judgeMode.value = m.value;
             } else if (m.type === "autocredential_state") {
               // The server is authoritative: if the role does not carry the permission it
               // comes back false, and the switch snaps back rather than lying to the tech.
@@ -4025,6 +4067,8 @@ export default {
               if (m.autocredential_allowed !== undefined) autocredentialAllowed.value = !!m.autocredential_allowed;
               if (m.autototp_allowed !== undefined) autototpAllowed.value = !!m.autototp_allowed;
               if (m.desktop_allowed !== undefined) desktopAllowed.value = !!m.desktop_allowed;
+              if (m.judge_mode_allowed !== undefined) judgeModeAllowed.value = !!m.judge_mode_allowed;
+              if (m.judge_mode) judgeMode.value = m.judge_mode;
               grantedCaps.value = Array.isArray(m.caps_granted) ? m.caps_granted : [];
               // The seat moved and the session now runs on the new driver's permissions: the
               // hamburger simply updates (the "X is now driving" note already says why).
@@ -4531,6 +4575,10 @@ export default {
       if (ws) ws.send(JSON.stringify({ type: "set_autototp", value: !!val }));
     }
 
+    function sendJudgeMode(val) {
+      if (ws) ws.send(JSON.stringify({ type: "set_judge_mode", value: String(val || "") }));
+    }
+
     function sendAutoCredential(val) {
       if (ws) ws.send(JSON.stringify({ type: "set_autocredential", value: !!val }));
       saveAIAutoCredential(!!val).catch(() => {
@@ -4900,6 +4948,9 @@ export default {
       sendDesktopControl,
       autototpAllowed,
       autoTotp,
+      judgeModeAllowed,
+      judgeMode,
+      sendJudgeMode,
       sendAutoTotp,
       autoSummarize,
       autoSummarizeK,

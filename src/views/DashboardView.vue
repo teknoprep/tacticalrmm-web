@@ -267,6 +267,12 @@
                   icon="fas fa-database"
                   label="Backup"
                 />
+
+                <q-tab
+                  name="security"
+                  icon="security"
+                  label="Security Scans"
+                />
               </q-tabs>
               <q-space />
               <q-input
@@ -432,6 +438,12 @@
               :site="netDeviceScope.site"
               :search="search"
             />
+            <SecurityScans
+              v-else-if="tab === 'security'"
+              :client="netDeviceScope.client"
+              :site="netDeviceScope.site"
+              :search="search"
+            />
             <AgentTable
               v-else
               :agents="filteredAgents"
@@ -449,7 +461,7 @@
             />
           </template>
           <template v-slot:after>
-            <SubTableTabs v-if="tab !== 'backup'" />
+            <SubTableTabs v-if="tab !== 'backup' && tab !== 'security'" />
           </template>
         </q-splitter>
       </template>
@@ -470,6 +482,7 @@ import FileBar from "@/components/FileBar.vue";
 import AgentTable from "@/components/AgentTable.vue";
 import NetworkDevicesTable from "@/components/netdevices/NetworkDevicesTable.vue";
 import BackupTable from "@/components/backup/BackupTable.vue";
+import SecurityScans from "@/views/SecurityScans.vue";
 import SubTableTabs from "@/components/SubTableTabs.vue";
 import PolicyAdd from "@/components/automation/modals/PolicyAdd.vue";
 import ClientsForm from "@/components/clients/ClientsForm.vue";
@@ -488,6 +501,7 @@ export default {
     AgentTable,
     NetworkDevicesTable,
     BackupTable,
+    SecurityScans,
     SubTableTabs,
     InstallAgent,
     IntegrationsContextMenu,
@@ -671,10 +685,11 @@ export default {
     },
     tab() {
       // "backup" is served by /backup/, not /agents/ (same reason as netdevice)
-      if (!["netdevice", "backup"].includes(this.tab)) this.$store.dispatch("loadAgents");
+      if (!["netdevice", "backup", "security"].includes(this.tab))
+        this.$store.dispatch("loadAgents");
       // The bottom pane is a selected agent's sub-tables; on Backup there is no agent row, so the
       // pane is collapsed to zero rather than removed — a QSplitter must always have both panes.
-      if (this.tab === "backup") {
+      if (["backup", "security"].includes(this.tab)) {
         if (this.innerModelSaved === null) this.innerModelSaved = this.innerModel;
         this.innerModel = 0;
       } else if (this.innerModelSaved !== null) {
@@ -956,6 +971,11 @@ export default {
 
     // set initial value for agent table and agent tabs
     this.$store.commit("SET_SPLITTER", this.innerModel);
+    // Opened straight onto Backup/Security (remembered tab): start collapsed.
+    if (["backup", "security"].includes(this.tab)) {
+      this.innerModelSaved = this.innerModel;
+      this.innerModel = 0;
+    }
   },
 };
 </script>
