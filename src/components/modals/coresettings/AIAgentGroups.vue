@@ -3,7 +3,7 @@
     <settings-section
       dense
       title="Agent Groups"
-      tip="A group is a team of specialist models for one chat. The orchestrator is what the technician talks to; cheap roles (scout, grep, summarizer) are delegated to so a long ticket does not keep re-sending millions of tokens through the expensive model. The starred group is the default for new chats and outranks the starred Models default. Technicians can switch groups even if they only have access to the default model. Role models can be ANY model the provider currently serves — they do not have to be in the Models table."
+      tip="A group is a team of specialist models for one chat. The orchestrator is what the technician talks to; cheap roles (scout, grep, summarizer) are delegated to so a long ticket does not keep re-sending millions of tokens through the expensive model. The starred group is the default for new chats and outranks the starred Models default. Which groups a technician may switch to is set per role in Accounts &rarr; Roles &rarr; Pi.dev AI (Allowed agent groups, with an explicit NONE); a relay key can never reach a group its owner's role may not use either. Role models can be ANY model the provider currently serves — they do not have to be in the Models table."
     >
       <template #action>
         <q-btn

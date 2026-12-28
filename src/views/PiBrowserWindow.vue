@@ -19,7 +19,7 @@ import { getBaseUrl } from "@/boot/axios";
 import PiBrowserSurface from "@/components/pichat/PiBrowserSurface.vue";
 
 const route = useRoute();
-const state = ref({ url: "", title: "", loading: true, error: "" });
+const state = ref({ url: "", title: "", loading: true, error: "", width: 1280, height: 1024 });
 const frame = ref("");
 const connectionError = ref("");
 let ws = null;

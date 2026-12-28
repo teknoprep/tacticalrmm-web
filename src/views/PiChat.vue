@@ -1180,7 +1180,7 @@
       </q-card>
     </q-dialog>
 
-    <q-banner v-if="pendingApproval" class="bg-orange-9 text-white">
+    <q-banner v-if="pendingApproval" class="bg-orange-10 text-white pi-approval-banner" data-test="pi-approval-banner">
       <template #avatar><q-icon name="warning" /></template>
       <div class="pi-approval-ask">
         <span v-if="approvalQueue.length > 1" class="text-weight-bold q-mr-xs">
@@ -1196,13 +1196,28 @@
           <q-btn
             v-if="approvalQueue.length > 1"
             flat
+            no-caps
+            color="white"
+            text-color="white"
+            class="pi-approval-btn"
             label="Approve all"
             @click="respondApprovalAll(true)"
           />
-          <q-btn flat label="Deny" @click="respondApproval(false)" />
           <q-btn
             flat
+            no-caps
             color="white"
+            text-color="white"
+            class="pi-approval-btn"
+            label="Deny"
+            @click="respondApproval(false)"
+          />
+          <q-btn
+            unelevated
+            no-caps
+            color="white"
+            text-color="orange-10"
+            class="pi-approval-btn pi-approval-btn--approve"
             label="Approve"
             @click="respondApproval(true)"
           />
@@ -3150,7 +3165,7 @@ export default {
     const browserPanelOpen = ref(false);
     const browserPanelDismissed = ref(false);
     const browserPanelAutoOpened = ref(false);
-    const browserState = ref({ url: "", title: "", loading: false, width: 1024, height: 768, error: "" });
+    const browserState = ref({ url: "", title: "", loading: false, width: 1280, height: 1024, error: "" });
     const browserFrame = ref("");
     function sendBrowserAction(action) {
       if (!ws || !connected.value) return;
@@ -4443,7 +4458,7 @@ export default {
             } else if (m.type === "browser_frame" && m.data) {
               browserFrame.value = `data:image/jpeg;base64,${m.data}`;
             } else if (m.type === "browser_popout_ready" && m.token) {
-              const w = window.open(`/pi-browser/${m.token}`, "_blank", "popup=yes,width=1280,height=900,resizable=yes");
+              const w = window.open(`/pi-browser/${m.token}`, "_blank", "popup=yes,width=1280,height=1024,resizable=yes");
               if (!w) notifyError("Popup blocked - allow popups for this site to open the browser in its own window.");
             } else if (m.type === "run_state") {
               // The bridge's word on whether the technician's turn is still in progress.
@@ -6168,12 +6183,36 @@ export default {
    long one before it ever gets here (pibridge/src/approval-text.js): a giant command in this
    band pushed the Approve button off the screen, which is what the owner hit on 2026-11-05.
    This is the belt to that braces. */
-.pi-approval-ask {
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 8.5em;
-  overflow-y: auto;
-}
+ .pi-approval-banner :deep(.q-banner__content) {
+   color: #fff;
+   font-size: 13px;
+   line-height: 1.45;
+ }
+.pi-approval-banner :deep(.q-banner__actions) {
+   display: flex;
+   align-items: center;
+   gap: 6px;
+   flex-wrap: wrap;
+ }
+.pi-approval-btn {
+   min-height: 32px;
+   padding: 0 12px;
+   font-weight: 700;
+   letter-spacing: 0.01em;
+ }
+.pi-approval-btn:not(.pi-approval-btn--approve) {
+   border: 1px solid rgba(255, 255, 255, 0.7);
+ }
+.pi-approval-btn--approve {
+   font-weight: 800;
+ }
+ .pi-approval-ask {
+   white-space: pre-wrap;
+   word-break: break-word;
+   max-height: 8.5em;
+   overflow-y: auto;
+   color: #fff;
+ }
 .automation-card {
   border-left: 3px solid var(--accent);
 }

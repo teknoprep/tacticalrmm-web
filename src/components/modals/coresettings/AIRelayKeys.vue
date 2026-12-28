@@ -57,6 +57,12 @@
           ${{ (props.row.spend?.month_usd || 0).toFixed(2) }} / {{ cap(props.row.monthly_budget_usd) }} month
         </q-td>
       </template>
+      <template #body-cell-concurrent="props">
+        <q-td :props="props">
+          {{ props.row.max_concurrent ?? "default" }}
+          <div class="text-caption text-grey">streams at once</div>
+        </q-td>
+      </template>
       <template #body-cell-last="props">
         <q-td :props="props">
           {{ props.row.last_used_at ? new Date(props.row.last_used_at).toLocaleString() : "never" }}
@@ -130,6 +136,15 @@
             <q-input v-if="!form.unlimited" class="col" v-model.number="form.monthly_budget_usd" type="number" min="0" outlined dense label="Monthly budget $" />
             <q-input class="col" v-model.number="form.expires_days" type="number" min="1" outlined dense label="Expires (days)" hint="blank = never" />
           </div>
+          <q-input
+            v-model.number="form.max_concurrent"
+            type="number"
+            min="1"
+            outlined
+            dense
+            label="Max concurrent requests"
+            hint="blank = server default (6). Setting a limit above the default needs Edit Core Settings."
+          />
           <q-input v-model="form.allowed_ips" outlined dense label="Allowed IPs / CIDRs (optional)" placeholder="203.0.113.7, 10.0.0.0/8" />
           <q-toggle v-model="form.send_email" label="Email the key and setup instructions to the user now" color="primary" />
         </q-card-section>
@@ -252,6 +267,7 @@
           <div class="row q-col-gutter-sm">
             <q-input v-if="!edit.unlimited" class="col" v-model.number="edit.daily_budget_usd" type="number" min="0" outlined dense label="Daily budget $" hint="blank = no daily cap" />
             <q-input v-if="!edit.unlimited" class="col" v-model.number="edit.monthly_budget_usd" type="number" min="0" outlined dense label="Monthly budget $" hint="blank = no monthly cap" />
+            <q-input class="col" v-model.number="edit.max_concurrent" type="number" min="1" outlined dense label="Max concurrent requests" hint="blank = server default (6)" />
           </div>
           <div class="text-caption text-grey">
             Spent: ${{ (edit.spend?.today_usd || 0).toFixed(2) }} today, ${{ (edit.spend?.month_usd || 0).toFixed(2) }} this month.
@@ -342,6 +358,7 @@ export default {
       { name: "groups", label: "Groups", field: (r) => (r.groups || []).map((g) => g.slug).join(", "), align: "left" },
       { name: "label", label: "Label", field: "label", align: "left" },
       { name: "spend", label: "Spend / budget", field: "spend", align: "left" },
+      { name: "concurrent", label: "Concurrent", field: "max_concurrent", align: "left" },
       { name: "last", label: "Last used", field: "last_used_at", align: "left" },
       { name: "sent", label: "Instructions emailed", field: "install_sent_at", align: "left" },
       { name: "status", label: "Status", field: "active", align: "center" },
@@ -352,7 +369,7 @@ export default {
     const visibleColumns = computed(() =>
       $q.screen.lt.xl
         ? ["key", "user", "groups", "spend", "status", "actions"]
-        : ["key", "user", "groups", "label", "spend", "last", "sent", "status", "actions"],
+        : ["key", "user", "groups", "label", "spend", "concurrent", "last", "sent", "status", "actions"],
     );
     const groupNames = (row) => (row && row.groups ? row.groups.map((g) => g.name).join(", ") : "");
     // Revoked keys are kept forever as the record of who had access - hidden unless asked for.
@@ -372,7 +389,7 @@ export default {
       }
     }
     function openNew() {
-      form.value = { username: "", group_ids: groupOptions.value.length ? [groupOptions.value[0].value] : [], label: "", purpose: "", unlimited: false, daily_budget_usd: 10, monthly_budget_usd: 100, expires_days: null, allowed_ips: "", send_email: true };
+      form.value = { username: "", group_ids: groupOptions.value.length ? [groupOptions.value[0].value] : [], label: "", purpose: "", unlimited: false, daily_budget_usd: 10, monthly_budget_usd: 100, expires_days: null, max_concurrent: "", allowed_ips: "", send_email: true };
       newDialog.value = true;
     }
     async function create() {
@@ -386,7 +403,7 @@ export default {
           delete payload.daily_budget_usd;
           delete payload.monthly_budget_usd;
         }
-        for (const k of ["daily_budget_usd", "monthly_budget_usd", "expires_days"]) if (payload[k] === "" || payload[k] == null) delete payload[k];
+        for (const k of ["daily_budget_usd", "monthly_budget_usd", "expires_days", "max_concurrent"]) if (payload[k] === "" || payload[k] == null) delete payload[k];
         delete payload.never_expires;
         const r = await createRelayKey(payload);
         // The API returns `groups` (a list) - reading `row.group` here threw a TypeError AFTER
@@ -484,6 +501,9 @@ export default {
         if (e.never_expires) payload.never_expires = true;
         else if (e.expires_days) payload.expires_days = e.expires_days;
       }
+      const maxConc = e.max_concurrent === "" || e.max_concurrent == null ? null : Number(e.max_concurrent);
+      const oldMaxConc = editOriginal.max_concurrent == null || editOriginal.max_concurrent === "" ? null : Number(editOriginal.max_concurrent);
+      if (maxConc !== oldMaxConc) payload.max_concurrent = maxConc;
       if (!Object.keys(payload).length) {
         editDialog.value = false;
         return;

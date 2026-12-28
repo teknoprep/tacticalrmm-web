@@ -24,3 +24,46 @@
   display: none
   width: 0
   height: 0
+// Security screens: theme-aware surfaces and text for both light and dark theme.
+.sec-card
+  background-color: #ffffff
+
+body.body--dark .sec-card
+  background-color: #262626
+  color: #f5f5f5
+
+.sec-muted
+  opacity: 0.72
+
+.sec-dim
+  opacity: 0.55
+
+.sec-bubble
+  background-color: #f5f5f5
+  color: #1d1d1d
+
+body.body--dark .sec-bubble
+  background-color: #333333
+  color: #f5f5f5
+
+.sec-bubble-user
+  background-color: #e3f2fd
+  color: #1d1d1d
+
+body.body--dark .sec-bubble-user
+  background-color: #1b3a54
+  color: #f5f5f5
+
+.sec-banner
+  background-color: #e3f2fd
+  color: #1d1d1d
+
+body.body--dark .sec-banner
+  background-color: #1b3a54
+  color: #f5f5f5
+
+.sec-pre
+  background-color: rgba(0, 0, 0, 0.04)
+
+body.body--dark .sec-pre
+  background-color: rgba(255, 255, 255, 0.06)

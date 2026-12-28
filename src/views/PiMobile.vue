@@ -169,7 +169,10 @@
           <p class="text-grey-5">If Chrome shows no Install option yet, close this tab, reopen
           <b>rmm.blueuc.com/m</b> and try again — Chrome offers it after the page has fully loaded once.</p>
         </q-card-section>
-        <q-card-actions align="right"><q-btn flat no-caps label="Close" v-close-popup /></q-card-actions>
+        <q-card-actions align="right">
+          <q-btn v-if="installEvent" unelevated no-caps color="primary" icon="install_mobile" label="Install" class="q-mr-sm" @click="install" />
+          <q-btn flat no-caps label="Close" v-close-popup />
+        </q-card-actions>
       </q-card>
     </q-dialog>
   </div>
@@ -179,6 +182,7 @@
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { fetchMobileInbox } from "@/api/core";
+import { installPrompt } from "@/boot/pwa";
 
 export default defineComponent({
   name: "PiMobile",
@@ -282,18 +286,16 @@ export default defineComponent({
     const newAgent = ref(null);
     const agentOptions = ref([]);
     const installHelp = ref(false);
-    // Chrome hands us its install prompt through this event; holding it lets us show a
-    // real Install button instead of hoping the user finds the browser menu.
-    const installEvent = ref(null);
+    // Chrome hands us its install prompt through this event ONCE per page load, usually
+    // while the app is still on /login (before this screen mounts), so boot/pwa.js catches
+    // it and holds it here: the Install button prompts with that same event.
+    const installEvent = installPrompt;
     const isStandalone = ref(!!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches));
-    const onBip = (e) => { e.preventDefault(); installEvent.value = e; };
-    window.addEventListener("beforeinstallprompt", onBip);
     async function install() {
       const ev = installEvent.value;
       if (!ev) { installHelp.value = true; return; }
-      ev.prompt();
-      try { await ev.userChoice; } catch (e) { /* dismissed */ }
-      installEvent.value = null;
+      installEvent.value = null; // a prompt event can be used once
+      try { ev.prompt(); await ev.userChoice; } catch (e) { /* dismissed */ }
     }
 
     // WHAT WAS I WORKING ON? Server `updated` alone answered the wrong question: ticket
@@ -434,7 +436,7 @@ export default defineComponent({
       // YOU ask: the refresh button, or a pull down from the top row.
       timer = setInterval(() => { nowTick.value = Date.now(); }, 30000);
     });
-    onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener("beforeinstallprompt", onBip); });
+    onBeforeUnmount(() => { clearInterval(timer); });
     return { tab, loading, error, filter, filterField, filterFields, filterFieldLabel, onlyMine,
       filtersOpen, filtersActive, hideClosed, visibleDecisions, recentCount, yours, yoursAt,
       loadedAgo,

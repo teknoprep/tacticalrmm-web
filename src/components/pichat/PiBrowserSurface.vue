@@ -20,6 +20,13 @@
         @keydown.enter.prevent="go"
         @keydown.stop
       />
+      <span
+        v-if="showDrag"
+        class="pi-bv-btn pi-bv-handle"
+        title="Drag browser window"
+        aria-label="Drag browser window"
+        role="img"
+      >✋</span>
       <button
         v-if="showPopout"
         type="button"
@@ -62,6 +69,7 @@
         data-test="pi-browser-viewport"
         aria-label="Live shared browser viewport"
         @click="onClick"
+        @mousedown="onMouseDown"
         @contextmenu.prevent
         @wheel.prevent="onWheel"
         @keydown="onKeydown"
@@ -83,6 +91,7 @@ const props = defineProps({
   showExpand: Boolean,
   expanded: Boolean,
   showClose: Boolean,
+  showDrag: Boolean,
   full: Boolean,
 });
 const emit = defineEmits(["action", "toggle-expand", "close"]);
@@ -114,19 +123,29 @@ function reload() { emit("action", { type: "browser_reload" }); }
 function pointAt(ev) {
   const img = frameEl.value;
   const rect = (img || viewportEl.value)?.getBoundingClientRect();
-  if (!rect || !rect.width || !rect.height) return { x: 0, y: 0 };
-  const w = Number(props.state?.width || img?.naturalWidth || rect.width);
-  const h = Number(props.state?.height || img?.naturalHeight || rect.height);
-  return {
-    x: Math.round(((ev.clientX - rect.left) / rect.width) * w),
-    y: Math.round(((ev.clientY - rect.top) / rect.height) * h),
-  };
+  if (!rect || !rect.width || !rect.height) return null;
+  const w = Number(props.state?.width || img?.naturalWidth || 1280);
+  const h = Number(props.state?.height || img?.naturalHeight || 1024);
+  if (!w || !h) return null;
+  // The bridge matches the page viewport to this box's aspect ratio (scaled up to at
+  // least 1280x1024), so the image fills the entire box and this is a direct mapping.
+  const px = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+  const py = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+  return { x: Math.min(w - 1, Math.round(px * w)), y: Math.min(h - 1, Math.round(py * h)) };
 }
+
+let suppressClickUntil = 0;
 
 function onClick(ev) {
   try { viewportEl.value?.focus({ preventScroll: true }); } catch { viewportEl.value?.focus(); }
   if (ev.target !== frameEl.value) return;
+  if (ev.button === 1) return;
+  if (Date.now() < suppressClickUntil) {
+    suppressClickUntil = 0;
+    return;
+  }
   const p = pointAt(ev);
+  if (!p) return;
   emit("action", {
     type: "browser_click",
     x: p.x,
@@ -136,8 +155,155 @@ function onClick(ev) {
   });
 }
 
-function onWheel(ev) {
+let mouseDrag = null;
+let pendingMove = null;
+let moveRaf = 0;
+
+function mouseButtonName(button) {
+  return button === 1 ? "middle" : "left";
+}
+
+function mouseButtonMask(button) {
+  return button === 1 ? 4 : 1;
+}
+
+function stopMouseListeners() {
+  window.removeEventListener("mousemove", onMouseMove);
+  window.removeEventListener("mouseup", onMouseUp);
+  window.removeEventListener("blur", onMouseCancel);
+}
+
+function flushPendingMove() {
+  if (moveRaf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(moveRaf);
+  moveRaf = 0;
+  if (!mouseDrag || !mouseDrag.active || !pendingMove) return;
+  const p = pendingMove;
+  pendingMove = null;
+  emit("action", {
+    type: "browser_mouse_move",
+    x: p.x,
+    y: p.y,
+    button: mouseDrag.button,
+    buttons: mouseDrag.buttons,
+  });
+}
+
+function endMouseDrag() {
+  mouseDrag = null;
+  pendingMove = null;
+  if (moveRaf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(moveRaf);
+  moveRaf = 0;
+  stopMouseListeners();
+}
+
+function finishMouseDrag(ev) {
+  if (!mouseDrag) return;
+  const drag = mouseDrag;
+  if (!drag.active) {
+    endMouseDrag();
+    return;
+  }
+  const p = (ev ? pointAt(ev) : null) || drag.last || { x: drag.x, y: drag.y };
+  flushPendingMove();
+  emit("action", {
+    type: "browser_mouse_up",
+    x: p.x,
+    y: p.y,
+    button: drag.button,
+    clickCount: 1,
+  });
+  if (drag.button === "left") suppressClickUntil = Date.now() + 250;
+  endMouseDrag();
+}
+
+function onMouseDown(ev) {
+  // Middle-button drags (and left-button drags after a small threshold) forward as real
+  // mouse down/move/up events, so canvas editors like pbx3 can pan/move nodes. A plain
+  // left click still takes the normal browser_click path.
+  if (ev.button !== 0 && ev.button !== 1) return;
+  if (ev.target !== frameEl.value) return;
+  if (mouseDrag) return;
   const p = pointAt(ev);
+  if (!p) return;
+  const button = mouseButtonName(ev.button);
+  const middle = ev.button === 1;
+  if (middle) ev.preventDefault();
+  try { viewportEl.value?.focus({ preventScroll: true }); } catch { viewportEl.value?.focus(); }
+  mouseDrag = {
+    button,
+    buttons: mouseButtonMask(ev.button),
+    active: middle,
+    startX: p.x,
+    startY: p.y,
+    startClientX: ev.clientX,
+    startClientY: ev.clientY,
+    x: p.x,
+    y: p.y,
+    last: p,
+  };
+  pendingMove = null;
+  if (middle) {
+    emit("action", {
+      type: "browser_mouse_down",
+      x: p.x,
+      y: p.y,
+      button,
+      buttons: mouseDrag.buttons,
+      clickCount: 1,
+    });
+  }
+  window.addEventListener("mousemove", onMouseMove);
+  window.addEventListener("mouseup", onMouseUp);
+  window.addEventListener("blur", onMouseCancel);
+}
+
+function onMouseMove(ev) {
+  if (!mouseDrag) return;
+  const p = pointAt(ev);
+  if (!p) return;
+  if (!mouseDrag.active) {
+    const dx = ev.clientX - mouseDrag.startClientX;
+    const dy = ev.clientY - mouseDrag.startClientY;
+    if (Math.abs(dx) + Math.abs(dy) < 4) return;
+    mouseDrag.active = true;
+    emit("action", {
+      type: "browser_mouse_down",
+      x: mouseDrag.startX,
+      y: mouseDrag.startY,
+      button: mouseDrag.button,
+      buttons: mouseDrag.buttons,
+      clickCount: 1,
+    });
+  }
+  ev.preventDefault();
+  mouseDrag.last = p;
+  pendingMove = p;
+  if (!moveRaf && typeof requestAnimationFrame === "function") {
+    moveRaf = requestAnimationFrame(() => {
+      moveRaf = 0;
+      flushPendingMove();
+    });
+  } else if (!moveRaf) {
+    flushPendingMove();
+  }
+}
+
+function onMouseUp(ev) {
+  if (!mouseDrag) return;
+  const expected = mouseDrag.button === "middle" ? 1 : 0;
+  if (ev.button !== undefined && ev.button !== expected) return;
+  if (mouseDrag.active) ev.preventDefault();
+  finishMouseDrag(ev);
+}
+
+function onMouseCancel() {
+  if (!mouseDrag) return;
+  finishMouseDrag(null);
+}
+
+ function onWheel(ev) {
+  const p = pointAt(ev);
+  if (!p) return;
   emit("action", {
     type: "browser_wheel",
     x: p.x,
@@ -176,8 +342,17 @@ function measure() {
   const el = viewportEl.value;
   if (!el) return;
   const r = el.getBoundingClientRect();
-  const width = Math.max(240, Math.round(r.width));
-  const height = Math.max(200, Math.round(r.height));
+  // Keep a desktop-sized page matched to the panel box aspect so the page fills the whole
+  // box with no letterbox bars. Small panels use a 1280x1024-class view; larger
+  // expanded/pop-out boxes use a 1600px-wide desktop view.
+  const boxW = Math.max(1, Math.round(r.width));
+  const boxH = Math.max(1, Math.round(r.height));
+  const large = boxW >= 900;
+  const minW = large ? 1600 : 1280;
+  const minH = large ? 0 : 1024;
+  const scale = Math.max(1, minW / boxW, minH ? minH / boxH : 0);
+  const width = Math.min(4096, Math.round(boxW * scale));
+  const height = Math.min(4096, Math.round(boxH * scale));
   if (Math.abs(width - Number(props.state?.width || 0)) <= 2 && Math.abs(height - Number(props.state?.height || 0)) <= 2) return;
   emit("action", { type: "browser_resize", width, height });
 }
@@ -192,10 +367,17 @@ onMounted(() => {
   }
   requestAnimationFrame(measure);
 });
-onBeforeUnmount(() => {
-  clearTimeout(resizeTimer);
-  if (ro) { try { ro.disconnect(); } catch { /* noop */ } ro = null; }
-});
+ onBeforeUnmount(() => {
+   clearTimeout(resizeTimer);
+   if (moveRaf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(moveRaf);
+   moveRaf = 0;
+   pendingMove = null;
+   mouseDrag = null;
+   window.removeEventListener("mousemove", onMouseMove);
+   window.removeEventListener("mouseup", onMouseUp);
+   window.removeEventListener("blur", onMouseCancel);
+   if (ro) { try { ro.disconnect(); } catch { /* noop */ } ro = null; }
+ });
 </script>
 
 <style scoped>
@@ -242,7 +424,12 @@ onBeforeUnmount(() => {
   background: var(--fill-2, rgba(255, 255, 255, 0.08));
   color: var(--t1);
 }
-.pi-bv-btn--close:hover { color: var(--bad, #e25757); }
+ .pi-bv-btn--close:hover { color: var(--bad, #e25757); }
+.pi-bv-handle {
+  cursor: grab;
+  touch-action: none;
+}
+.pi-bv-handle:active { cursor: grabbing; }
 .pi-bv-dot {
   display: inline-block;
   width: 5px;
@@ -279,7 +466,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   outline: none;
   cursor: default;
-  background: #fff;
+  background: var(--bg-1, #111);
   user-select: none;
 }
 .pi-bv-frame {

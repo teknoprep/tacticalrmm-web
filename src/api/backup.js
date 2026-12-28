@@ -295,6 +295,15 @@ export async function cancelImageSession(id) {
   return data;
 }
 
+// restore files picked inside a mounted image to a chosen agent and folder
+export async function restoreImageFiles(payload) {
+  const { data } = await axios.post(`${baseUrl}/restores/`, {
+    kind: "imagefiles",
+    ...payload,
+  });
+  return data;
+}
+
 export async function fetchBackupRestores(params = {}) {
   const { data } = await axios.get(`${baseUrl}/restores/`, { params });
   return data;
