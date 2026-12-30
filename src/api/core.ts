@@ -918,6 +918,12 @@ export async function deleteAutomationSubject(id: number) {
 }
 
 // ---- Pi.dev mobile inbox ----------------------------------------------------------------
+// Mint (or reuse) the durable AI Decision thread for an open ticket the inbox listed
+// without one, so tapping it can open /ai-decision/<token>.
+export async function openMobileTicket(ticketRef: string) {
+  const { data } = await axios.post(`${baseUrl}/ai/mobile/open-ticket/`, { ticket_ref: ticketRef });
+  return data as { ticket_ref: string; token: string; url: string };
+}
 export async function fetchMobileInbox() {
   const { data } = await axios.get(`${baseUrl}/ai/mobile/inbox/`);
   return data as {
