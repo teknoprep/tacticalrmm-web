@@ -1,56 +1,59 @@
 <template>
   <!-- PI.DEV MOBILE INBOX (the installed app's home screen).
-       The RMM shell sets body { overflow-y: hidden } (App.vue), so nothing may rely on the
-       window scrolling: this page is its own fixed-height column and the LIST scrolls. -->
+       Theme: the same BlueHelp AI ink/cyan tokens as the PiChat window (src/css/pichat.css),
+       scoped to .pim. The RMM shell sets body { overflow-y: hidden } (App.vue), so nothing
+       may rely on the window scrolling: this page is its own fixed-height column and the
+       LIST scrolls. -->
   <div
-    class="pim bg-grey-10 text-grey-2"
+    class="pim"
     @touchstart.passive="onTouchStart"
     @touchmove.passive="onTouchMove"
     @touchend="onTouchEnd"
     @touchcancel="onTouchEnd"
   >
-    <div class="pim-head bg-primary text-white">
-      <div class="row items-center no-wrap q-px-sm" style="height: 52px">
+    <div class="pim-head">
+      <div class="row items-center no-wrap q-px-sm pim-top" style="height: 52px">
         <q-avatar square size="30px" class="q-mr-sm"><img src="/icons/pi-192.png" /></q-avatar>
-        <div class="text-subtitle1 text-weight-medium">Pi.dev</div>
+        <div class="text-subtitle1 text-weight-medium pim-title">Pi.dev</div>
         <q-space />
-        <q-btn v-if="installEvent" flat dense no-caps icon="install_mobile" label="Install" class="q-mr-xs" @click="install" />
-        <q-btn v-else-if="!isStandalone" flat dense round icon="install_mobile" @click="installHelp = true">
+        <q-btn v-if="installEvent" flat dense no-caps icon="install_mobile" label="Install" class="q-mr-xs pim-btn" @click="install" />
+        <q-btn v-else-if="!isStandalone" flat dense round icon="install_mobile" class="pim-btn" @click="installHelp = true">
           <q-tooltip>Install as an app</q-tooltip>
         </q-btn>
-        <q-btn flat dense round icon="add_comment" @click="newChatOpen = true" />
+        <q-btn flat dense round icon="add_comment" class="pim-btn" @click="newChatOpen = true" />
         <!-- The ONLY automatic refresh is the one you ask for: this button or a pull from
              the very top. The list used to reload itself every 20s, which re-sorted rows
              under your thumb mid-read. Instead we show how old the list is. -->
-        <q-btn flat dense round icon="refresh" :loading="loading" @click="load">
+        <q-btn flat dense round icon="refresh" :loading="loading" class="pim-btn" @click="load">
           <q-tooltip>Refresh · {{ loadedAgo }}</q-tooltip>
         </q-btn>
       </div>
-      <q-tabs v-model="tab" dense align="justify" active-color="white" indicator-color="amber-6" narrow-indicator class="text-grey-4">
+      <q-tabs v-model="tab" dense align="justify" active-color="white" indicator-color="amber-6" narrow-indicator class="pim-tabs">
         <q-tab name="recent" no-caps :label="`Recent · ${recentCount}`" />
         <q-tab name="decisions" no-caps :label="`Tickets · ${visibleDecisions}`" />
         <q-tab name="chats" no-caps :label="`Devices · ${chats.length}`" />
       </q-tabs>
       <!-- FILTER BAR. Always visible: the search box and "My tickets". Behind the arrow:
            the field the search applies to, and "Hide closed" (on by default, remembered). -->
-      <div class="pim-filter-bar bg-grey-9 q-px-sm q-py-xs">
+      <div class="pim-filter-bar q-px-sm q-py-xs">
         <div class="row items-center no-wrap q-gutter-x-xs">
           <q-btn
             flat dense round size="sm"
             :icon="filtersOpen ? 'expand_less' : 'expand_more'"
-            :color="filtersActive ? 'amber-5' : 'grey-4'"
+            class="pim-btn"
+            :class="{ 'pim-btn--on': filtersActive }"
             @click="filtersOpen = !filtersOpen"
           >
             <q-tooltip>Filters</q-tooltip>
           </q-btn>
-          <q-input v-model="filter" dense dark borderless debounce="150" :placeholder="`Search ${filterFieldLabel}…`" class="col">
+          <q-input v-model="filter" dense dark borderless debounce="150" :placeholder="`Search ${filterFieldLabel}…`" class="col pim-input">
             <template #prepend><q-icon name="search" size="xs" /></template>
             <template v-if="filter" #append><q-icon name="close" size="xs" class="cursor-pointer" @click="filter = ''" /></template>
           </q-input>
           <q-btn
             dense no-caps unelevated size="sm"
-            :color="onlyMine ? 'amber-8' : 'grey-8'"
-            :text-color="onlyMine ? 'black' : 'grey-3'"
+            class="pim-filter-btn"
+            :class="{ 'pim-filter-btn--on': onlyMine }"
             icon="person"
             label="My tickets"
             @click="onlyMine = !onlyMine"
@@ -72,7 +75,7 @@
                 v-model="hideClosed"
                 dense dark
                 label="Hide closed"
-                color="amber-8"
+                color="cyan-5"
                 class="col-auto"
               >
                 <q-tooltip>Hides Closed / Cancelled / Done tickets. Remembered on this device.</q-tooltip>
@@ -84,13 +87,13 @@
     </div>
 
     <!-- Pull-to-refresh indicator (only armed by a deliberate pull - see onTouch*). -->
-    <div v-if="pullDist > 0" class="pim-pull text-grey-4" :style="{ height: Math.min(pullDist, 64) + 'px' }">
-      <q-icon :name="pullDist >= PULL_TRIGGER ? 'refresh' : 'arrow_downward'" :class="{ 'text-amber-5': pullDist >= PULL_TRIGGER }" />
+    <div v-if="pullDist > 0" class="pim-pull pim-muted" :style="{ height: Math.min(pullDist, 64) + 'px' }">
+      <q-icon :name="pullDist >= PULL_TRIGGER ? 'refresh' : 'arrow_downward'" :class="{ 'pim-warn': pullDist >= PULL_TRIGGER }" />
       <span class="q-ml-xs text-caption">{{ pullDist >= PULL_TRIGGER ? 'Release to refresh' : 'Pull to refresh' }}</span>
     </div>
     <!-- THE ONLY THING THAT SCROLLS -->
     <div ref="scroller" class="pim-scroll">
-      <div v-if="error" class="q-pa-md text-negative">{{ error }}</div>
+      <div v-if="error" class="q-pa-md pim-bad">{{ error }}</div>
       <q-list separator dark>
         <q-item
           v-for="r in rows"
@@ -98,55 +101,56 @@
           clickable
           v-ripple
           class="pim-row"
+          :class="{ 'pim-row--busy': openingKey === rowKey(r) }"
           @click="open(r)"
         >
           <q-item-section avatar>
-            <q-avatar :color="r.live ? (r.streaming ? 'light-green-8' : 'amber-8') : 'grey-8'" text-color="white" size="40px"
-              :icon="r.kind === 'decision' ? 'confirmation_number' : 'dns'" />
+            <q-avatar size="40px" :style="avatarStyle(r)">
+              <q-icon :name="r.kind === 'decision' ? 'confirmation_number' : 'dns'" size="22px" />
+            </q-avatar>
           </q-item-section>
           <q-item-section>
-            <q-item-label lines="1" class="text-body1">
-              <q-badge v-if="yours(r)" color="amber-8" text-color="black" label="YOU" class="q-mr-xs" />
+            <q-item-label lines="1" class="text-body1 pim-subject">
+              <span v-if="yours(r)" class="pim-tag pim-tag-you">YOU</span>
               <b>{{ r.kind === 'decision' ? r.ticket_ref : r.hostname }}</b>
-              <span v-if="r.client" class="text-grey-5"> · {{ r.client }}</span>
+              <span v-if="r.client" class="pim-muted"> · {{ r.client }}</span>
             </q-item-label>
-            <q-item-label lines="1" class="text-grey-3">
+            <q-item-label lines="1" class="pim-sub2">
               {{ r.kind === 'decision' ? (r.subject || r.summary || '(no subject)') : (r.label || r.name) }}
             </q-item-label>
-            <q-item-label lines="2" caption class="text-grey-5">{{ r.summary }}</q-item-label>
-            <q-item-label v-if="r.kind === 'decision' && (r.assignee || r.last_worked_by || r.requester)" caption class="text-grey-6">
-              <span v-if="r.assignee">Assigned: <b :class="{ 'text-amber-4': r.assigned_to_me }">{{ r.assignee }}</b></span>
+            <q-item-label lines="2" caption class="pim-muted">{{ r.summary }}</q-item-label>
+            <q-item-label v-if="r.kind === 'decision' && (r.assignee || r.last_worked_by || r.requester)" caption class="pim-meta">
+              <span v-if="r.assignee">Assigned: <b :class="{ 'pim-mine': r.assigned_to_me }">{{ r.assignee }}</b></span>
               <span v-if="r.last_worked_by"> · Last worked: <b>{{ r.last_worked_by }}</b></span>
               <span v-if="r.requester"> · From: {{ r.requester }}</span>
             </q-item-label>
-            <div v-if="r.live" class="text-caption q-mt-xs" :class="r.streaming ? 'text-light-green-4' : 'text-amber-4'">
+            <div v-if="r.live" class="text-caption q-mt-xs" :class="r.streaming ? 'pim-ok' : 'pim-warn'">
               <q-icon :name="r.streaming ? 'bolt' : 'radio_button_checked'" size="14px" />
               {{ r.streaming ? 'AI working now' : 'Live' }}<span v-if="r.driver"> · {{ r.driver }} driving</span>
             </div>
           </q-item-section>
           <q-item-section side top class="text-caption">
-            <q-badge v-if="tab === 'recent'" :color="r.kind === 'decision' ? 'blue-grey-8' : 'teal-9'"
-              :label="r.kind === 'decision' ? 'TICKET' : 'DEVICE'" class="q-mb-xs" />
-            <q-badge v-if="r.subject_kind === 'crm'" color="purple-7" label="OPP" class="q-mb-xs" />
-            <q-badge v-if="r.kind === 'decision' && r.stage" :color="stageColor(r.stage)" :label="r.stage" class="q-mb-xs" />
-            <span class="text-grey-6">{{ when(yoursAt(r) || r.updated) }}</span>
+            <span v-if="tab === 'recent'" class="pim-tag q-mb-xs" :class="r.kind === 'decision' ? 'pim-tag-ticket' : 'pim-tag-device'">{{ r.kind === 'decision' ? 'TICKET' : 'DEVICE' }}</span>
+            <span v-if="r.subject_kind === 'crm'" class="pim-tag pim-tag-opp q-mb-xs">OPP</span>
+            <span v-if="r.kind === 'decision' && r.stage" class="pim-tag q-mb-xs" :style="stageStyle(r.stage)">{{ r.stage }}</span>
+            <div class="pim-faint">{{ when(yoursAt(r) || r.updated) }}</div>
           </q-item-section>
         </q-item>
       </q-list>
-      <div v-if="!rows.length && !loading" class="text-grey-6 q-pa-xl text-center">
+      <div v-if="!rows.length && !loading" class="pim-faint q-pa-xl text-center">
         <q-icon name="inbox" size="40px" class="q-mb-sm" /><br />Nothing here yet.
       </div>
-      <div v-if="rows.length" class="q-pt-sm text-caption text-grey-7 text-center">
+      <div v-if="rows.length" class="q-pt-sm text-caption pim-faint text-center">
         Updated {{ loadedAgo }} · pull down from the top row to refresh
       </div>
-      <div class="q-pa-md text-caption text-grey-6 text-center">
+      <div class="q-pa-md text-caption pim-muted text-center">
         The AI runs on the server. Closing this app does not stop it — reopen a chat to pick
         it straight back up. If someone else is driving you watch read-only until you take over.
       </div>
     </div>
 
     <q-dialog v-model="newChatOpen" position="bottom">
-      <q-card dark class="bg-grey-9" style="width: 100%; max-width: 600px">
+      <q-card class="pim-dialog" style="width: 100%; max-width: 600px">
         <q-card-section class="text-h6 q-pb-xs">New device chat</q-card-section>
         <q-card-section>
           <q-select v-model="newAgent" :options="agentOptions" dark dense outlined use-input input-debounce="0" emit-value map-options
@@ -154,23 +158,23 @@
         </q-card-section>
         <q-card-actions align="right">
           <q-btn flat no-caps label="Cancel" v-close-popup />
-          <q-btn unelevated no-caps color="primary" label="Start" :disable="!newAgent" @click="startNew" />
+          <q-btn unelevated no-caps color="cyan-5" text-color="black" label="Start" :disable="!newAgent" @click="startNew" />
         </q-card-actions>
       </q-card>
     </q-dialog>
 
     <q-dialog v-model="installHelp">
-      <q-card dark class="bg-grey-9" style="max-width: 420px">
+      <q-card class="pim-dialog" style="max-width: 420px">
         <q-card-section class="text-h6">Install Pi.dev as an app</q-card-section>
         <q-card-section class="text-body2">
           <p><b>Android (Chrome):</b> tap the <b>⋮</b> menu → <b>Install app</b> (or <b>Add to Home screen</b>).
           Once installed, links from erp.blueuc.com open here instead of the browser.</p>
           <p><b>iPhone (Safari):</b> tap <b>Share</b> → <b>Add to Home Screen</b>.</p>
-          <p class="text-grey-5">If Chrome shows no Install option yet, close this tab, reopen
+          <p style="color: #8ea3b6">If Chrome shows no Install option yet, close this tab, reopen
           <b>rmm.blueuc.com/m</b> and try again — Chrome offers it after the page has fully loaded once.</p>
         </q-card-section>
         <q-card-actions align="right">
-          <q-btn v-if="installEvent" unelevated no-caps color="primary" icon="install_mobile" label="Install" class="q-mr-sm" @click="install" />
+          <q-btn v-if="installEvent" unelevated no-caps color="cyan-5" text-color="black" icon="install_mobile" label="Install" class="q-mr-sm" @click="install" />
           <q-btn flat no-caps label="Close" v-close-popup />
         </q-card-actions>
       </q-card>
@@ -181,8 +185,9 @@
 <script>
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { fetchMobileInbox } from "@/api/core";
+import { fetchMobileInbox, openMobileTicket } from "@/api/core";
 import { installPrompt } from "@/boot/pwa";
+import "@/css/pichat.css";
 
 export default defineComponent({
   name: "PiMobile",
@@ -400,16 +405,49 @@ export default defineComponent({
           .map((a) => ({ label: label(a), value: a.agent_id }));
       });
     }
-    function open(r) { markOpened(r); router.push(r.url); }
+    // A ticket the AI never touched has no thread yet (url is empty): ask the server to
+    // mint/reuse its durable AI Decision thread, then open it. That is what lets DEV and
+    // other hand-worked tickets be worked from the phone.
+    const openingKey = ref("");
+    async function open(r) {
+      markOpened(r);
+      if (r.kind === "decision" && !r.url) {
+        if (openingKey.value) return;
+        openingKey.value = rowKey(r);
+        try {
+          const d = await openMobileTicket(r.ticket_ref);
+          router.push(d.url || `/ai-decision/${d.token}`);
+        } catch (e) {
+          error.value = `Could not open ${r.ticket_ref}.`;
+        } finally {
+          openingKey.value = "";
+        }
+        return;
+      }
+      router.push(r.url);
+    }
     function startNew() { newChatOpen.value = false; router.push(`/pichat/${newAgent.value}?new=1`); }
+    // Avatar tint mirrors the chat window: live = ok / warn, idle = panel.
+    function avatarStyle(r) {
+      if (!r.live) return { background: "#1c2a37", color: "#8ea3b6" };
+      return r.streaming
+        ? { background: "#37d99b", color: "#032a36" }
+        : { background: "#ffb454", color: "#032a36" };
+    }
+    // Stage chip colour from the BlueHelp status palette (same as PiChat's status colours).
     function stageColor(st) {
       const s = String(st || "").toLowerCase();
-      if (/closed|done|solved|resolved/.test(s)) return "green-8";
-      if (/cancel/.test(s)) return "grey-7";
-      if (/progress|working|assigned/.test(s)) return "blue-8";
-      if (/wait|hold|pending|customer/.test(s)) return "orange-8";
-      if (/new/.test(s)) return "teal-8";
-      return "blue-grey-7";
+      if (/closed|done|solved|resolved/.test(s)) return "#37d99b";
+      if (/cancel/.test(s)) return "#7c92a6";
+      if (/progress|working|assigned/.test(s)) return "#00c4ff";
+      if (/wait|hold|pending|customer/.test(s)) return "#ffb454";
+      if (/new/.test(s)) return "#9b8cff";
+      if (/dev/.test(s)) return "#9b8cff";
+      return "#8ea3b6";
+    }
+    function stageStyle(st) {
+      const c = stageColor(st);
+      return { color: c, borderColor: `color-mix(in srgb, ${c} 40%, transparent)`, background: `color-mix(in srgb, ${c} 12%, transparent)` };
     }
     function when(ts) {
       if (!ts) return "";
@@ -439,15 +477,18 @@ export default defineComponent({
     onBeforeUnmount(() => { clearInterval(timer); });
     return { tab, loading, error, filter, filterField, filterFields, filterFieldLabel, onlyMine,
       filtersOpen, filtersActive, hideClosed, visibleDecisions, recentCount, yours, yoursAt,
-      loadedAgo,
+      loadedAgo, openingKey, rowKey,
       decisions, chats, rows, newChatOpen, newAgent, agentOptions,
       scroller, pullDist, PULL_TRIGGER, onTouchStart, onTouchMove, onTouchEnd,
-      installHelp, installEvent, isStandalone, install, load, filterAgents, open, startNew, when, stageColor };
+      installHelp, installEvent, isStandalone, install, load, filterAgents, open, startNew, when,
+      avatarStyle, stageColor, stageStyle };
   },
 });
 </script>
 
 <style scoped>
+/* Tokens (--bg-*, --t*, --l*, --accent, --ok, --warn...) come from src/css/pichat.css,
+   which scopes the same palette to .pichat and .pim. */
 .pim {
   height: 100vh;
   height: 100dvh;
@@ -458,6 +499,53 @@ export default defineComponent({
 .pim-head {
   flex: 0 0 auto;
   padding-top: env(safe-area-inset-top);
+  background: var(--bg-3);
+  border-bottom: 1px solid var(--l2);
+}
+.pim-top {
+  color: var(--t1);
+}
+.pim-title {
+  letter-spacing: 0.01em;
+}
+.pim-btn {
+  color: var(--t3);
+}
+.pim-btn--on {
+  color: var(--accent);
+}
+.pim-tabs {
+  color: var(--t3);
+}
+.pim-tabs :deep(.q-tab__label) {
+  font-size: 12px;
+  letter-spacing: 0.01em;
+}
+.pim-tabs :deep(.q-tab--active) {
+  color: var(--accent) !important;
+}
+.pim-tabs :deep(.q-tabs__indicator) {
+  background: var(--accent) !important;
+}
+.pim-filter-bar {
+  background: var(--bg-2);
+  border-top: 1px solid var(--l1);
+}
+.pim-filter-bar :deep(.q-field__control) {
+  min-height: 34px;
+}
+.pim-input {
+  color: var(--t1);
+}
+.pim-filter-btn {
+  background: var(--bg-4);
+  color: var(--t2);
+  border: 1px solid var(--l3);
+}
+.pim-filter-btn--on {
+  background: var(--accent-fill);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .pim-scroll {
   flex: 1 1 0;
@@ -466,11 +554,87 @@ export default defineComponent({
   -webkit-overflow-scrolling: touch;
   padding-bottom: env(safe-area-inset-bottom);
 }
+.pim-scroll :deep(.q-item) {
+  color: var(--t1);
+}
+.pim-scroll :deep(.q-separator) {
+  background: var(--l1);
+}
 .pim-row {
   min-height: 72px;
 }
-.pim-filter-bar :deep(.q-field__control) {
-  min-height: 34px;
+.pim-row--busy {
+  opacity: 0.55;
+}
+.pim-subject {
+  color: var(--t1);
+}
+.pim-sub2 {
+  color: var(--t2);
+}
+.pim-muted {
+  color: var(--t3);
+}
+.pim-faint {
+  color: var(--t4);
+}
+.pim-meta {
+  color: var(--t3);
+}
+.pim-meta b {
+  color: var(--t2);
+}
+.pim-mine {
+  color: var(--accent);
+}
+.pim-ok {
+  color: var(--ok);
+}
+.pim-warn {
+  color: var(--warn);
+}
+.pim-bad {
+  color: var(--bad);
+}
+.pim-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.5;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--l3);
+  color: var(--t2);
+  background: var(--fill-1);
+}
+.pim-tag-you {
+  margin-right: 6px;
+  background: var(--accent-fill);
+  color: var(--accent);
+  border-color: transparent;
+}
+.pim-tag-ticket {
+  background: var(--accent-fill);
+  color: var(--accent);
+  border-color: transparent;
+}
+.pim-tag-device {
+  background: color-mix(in srgb, var(--violet) 14%, transparent);
+  color: var(--violet);
+  border-color: transparent;
+}
+.pim-tag-opp {
+  background: color-mix(in srgb, var(--violet) 14%, transparent);
+  color: var(--violet);
+  border-color: transparent;
+}
+/* Dialogs are teleported outside .pim, so they cannot inherit its tokens: the same ink
+   panel values as PiChat's .pi-card. */
+.pim-dialog {
+  background: #111a23 !important;
+  color: #e7eef5;
+  border: 1px solid #1e2c39;
 }
 .pim-pull {
   flex: 0 0 auto;

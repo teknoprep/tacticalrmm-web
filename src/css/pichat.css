@@ -9,7 +9,8 @@
    BlueCloud brand, cleaner and cooler than a neutral grey. --code-bg/--code-fg mirror
    its code block (.code: #060b10 with #cfe0ee text). */
 
-.pichat {
+.pichat,
+.pim {
   --t1: #e7eef5;
   --t2: #b9c9d6;
   --t3: #8ea3b6;
