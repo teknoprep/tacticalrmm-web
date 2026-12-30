@@ -91,7 +91,7 @@
           no-caps
           toggle-color="primary"
           :options="[
-            { label: 'All', value: '' },
+            { label: 'Live', value: '' },
             { label: 'Draft', value: 'draft' },
             { label: 'Approved', value: 'approved' },
             { label: 'Retired', value: 'retired' },
@@ -99,7 +99,10 @@
           @update:model-value="load"
         />
         <q-space />
-        <div class="text-caption text-grey-7">{{ rows.length }} shown / {{ total }} total</div>
+        <div class="text-caption text-grey-7">
+          {{ rows.length }} shown / {{ total }} {{ statusFilter || 'live' }}
+          <span v-if="!statusFilter && retired"> · {{ retired }} retired (not shown)</span>
+        </div>
       </div>
       <q-separator />
       <div class="proc-table-wrap">
@@ -332,6 +335,7 @@ export default defineComponent({
     const categories = ref([]);
     const allCategories = ref([]);
     const total = ref(0);
+    const retired = ref(0);
     const loading = ref(false);
     const mining = ref(false);
     const saving = ref(false);
@@ -429,6 +433,7 @@ export default defineComponent({
         categories.value = data.categories;
         allCategories.value = data.all_categories || data.categories;
         total.value = data.total;
+        retired.value = data.retired || 0;
       } catch (e) {
         $q.notify({ type: "negative", message: "Failed to load procedures" });
       } finally {
@@ -586,7 +591,7 @@ export default defineComponent({
       subjectsProposed,
       onSubjectCounts,
       openSubject,
-      rows, categories, allCategories, total, loading, mining, saving, q, category, statusFilter,
+      rows, categories, allCategories, total, retired, loading, mining, saving, q, category, statusFilter,
       editDialog, edit, editIndex, navList, procTable, pagination, columns, confColor, statusColor,
       liveDialog, live, logBox, openLive, onLiveHide, stopping, stopMine,
       load, openNew, openEdit, goPrev, goNext, acceptNext, acceptDelete, save, setStatus, remove, mine,
