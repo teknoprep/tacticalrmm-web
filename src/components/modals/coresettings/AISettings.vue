@@ -1281,13 +1281,13 @@
     </q-card>
 
     <settings-section
-      title="AI Procedures (knowledge mining)"
-      tip="A library of reusable, helpdesk-agnostic procedures (symptom → cause → fix → verify) distilled from how tickets actually get closed, then matched back into later runs. Browse, edit and approve them under Tools → AI Procedures."
+      title="AI Guidance library (knowledge mining)"
+      tip="A library of reusable, helpdesk-agnostic guidance (symptom → cause → fix → verify) distilled from how tickets actually get closed. It is reference material the AI may consult — it never authorises automation; Ticket Automation Subjects do. Browse and curate it under Tools → AI Automation."
     />
     <div class="text-caption text-grey q-mb-sm">
-      Learns reusable, helpdesk-agnostic procedures (symptom &rarr; cause &rarr; fix &rarr; verify) from how
-      tickets get closed &mdash; a backfill on first run, then incremental. View/edit them in
-      Tools &rarr; <strong>AI Procedures</strong>.
+      Learns reusable, helpdesk-agnostic guidance (symptom &rarr; cause &rarr; fix &rarr; verify) from how
+      tickets get closed &mdash; a backfill on first run, then incremental. View/edit it in
+      Tools &rarr; <strong>AI Automation</strong> &rarr; Guidance library.
     </div>
     <q-toggle
       :model-value="settings.ai_procedures_enabled"
@@ -1322,13 +1322,15 @@
         @update:model-value="update('ai_procedures_backfill_days', Number($event))"
       />
     </div>
-    <!-- AUTO-APPROVAL. Two gates, BOTH required: a well-written fix seen once is a guess;
-         a fix seen fifty times that the reviewer rated 40 is fifty tickets of something we
-         do not understand. Applied by the miner as counts grow and by the consolidation. -->
-    <div class="text-subtitle2 q-mt-sm">Auto-approve procedures</div>
+    <!-- AUTO-REVIEW. Two gates, BOTH required: a well-written note seen once is a guess;
+         a note seen fifty times that the reviewer rated 40 is fifty tickets of something we
+         do not understand. Applied by the miner as counts grow and by the consolidation.
+         This only marks guidance as reviewed. It does NOT authorise automated work. -->
+    <div class="text-subtitle2 q-mt-sm">Auto-review high-confidence guidance</div>
     <div class="text-caption text-grey-7 q-mb-xs">
-      A procedure is approved without a human only when <b>both</b> are met. Approved procedures
-      are what Ticket Automation Subjects work from, so this is the bar for unattended work.
+      Guidance is marked reviewed without a human only when <b>both</b> are met. Reviewed guidance
+      is reference material only &mdash; it does not authorise any automated work. Ticket Automation
+      Subjects are what decide which tickets the AI may work and how far.
     </div>
     <div class="row q-col-gutter-md q-mb-md">
       <q-input

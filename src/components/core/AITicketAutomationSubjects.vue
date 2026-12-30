@@ -5,9 +5,11 @@
        here by hand. -->
   <div class="subjects-root">
     <div class="q-px-md q-pt-sm text-caption text-grey-7">
-      Which tickets the AI may work automatically, and how far it may go. Procedures say <i>how</i>;
-      a subject says <i>which tickets</i> and <i>how far</i>. The AI never closes a ticket under a
-      subject; it replies only on a confident verdict with two or more concrete findings.
+      <b>The authority for automation.</b> A subject says <i>which tickets</i> the AI may work on its
+      own, <i>how far</i> it may go, and <i>which reviewed actions</i> it may run. Guidance in the
+      guidance library is optional reference it may consult &mdash; a procedure never authorises
+      anything. The AI only replies (and, where allowed, closes) on a confident verdict with two or
+      more concrete findings.
     </div>
     <div class="q-pa-sm">
       <div class="row items-center q-mb-sm">
@@ -153,15 +155,15 @@
           <q-separator class="sec-sep" />
 
           <!-- ── 3. WHAT IT WORKS FROM ───────────────────────────────────── -->
-          <div class="sec-title">What it works from</div>
+          <div class="sec-title">Guidance it may consult (optional)</div>
           <q-select
             v-model="procSel"
             dense outlined multiple use-chips use-input emit-value map-options
             :options="procFiltered"
             :loading="procLoading"
             option-label="label" option-value="value"
-            label="Procedures the AI works from"
-            hint="Global how-to for this subject. Type to search by name, id or keyword; a subject with no procedure works from the ticket text and the guidance below."
+            label="Guidance library (optional reference)"
+            hint="Optional reference how-to for this subject. Type to search by name, id or keyword; a subject with no guidance works from its rule, its reviewed actions and the guidance below — the rule, not a procedure, is what authorises action."
             @filter="filterProcedures"
             @update:model-value="(v) => (procText = (v || []).join(', '))"
           />
