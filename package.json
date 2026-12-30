@@ -12,6 +12,8 @@
     "brand:sync": "cp src/branding/assets/favicon.ico public/favicon.ico"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
     "@quasar/extras": "1.16.17",
     "@vueuse/core": "11.2.0",
     "@vueuse/integrations": "11.2.0",
@@ -22,7 +24,9 @@
     "axios": "1.12.2",
     "dompurify": "3.2.6",
     "dotenv": "16.4.5",
+    "highlight.js": "11.13.0",
     "js-sha256": "1.0.0",
+    "markdown-it": "14.4.0",
     "monaco-editor": "0.50.0",
     "pinia": "2.2.6",
     "qrcode": "1.5.4",

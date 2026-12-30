@@ -1,0 +1,516 @@
+/* PiChat — the omp/Tern-style chat surface (device chat, AI decision chat, ticket chat).
+   Design tokens follow Tern's naming (--t1..--t4 text, --bg-1..--bg-6 surfaces, --l1..--l4
+   lines, --fill-1..--fill-4 washes), defined once on .pichat so the scoped components
+   below inherit them. Global, but every selector is prefixed.
+
+   Palette: the BlueHelp AI design system (bluehelp.ai /assets/css/site.css) - cyan
+   #00C4FF on ink #080d12, blue-grey panels (#0d141b -> #16212c) with hairline
+   #1e2c39/#27394a borders, and its status colours. Same ink/cyan language as the
+   BlueCloud brand, cleaner and cooler than a neutral grey. --code-bg/--code-fg mirror
+   its code block (.code: #060b10 with #cfe0ee text). */
+
+.pichat {
+  --t1: #e7eef5;
+  --t2: #b9c9d6;
+  --t3: #8ea3b6;
+  --t4: #7c92a6; /* lifted for AA contrast: carries timings, captions and notes */
+  --bg-1: #080d12; /* ink: the transcript canvas */
+  --bg-2: #0d141b; /* ink-2: queue panel, composer, code chrome */
+  --bg-3: #111a23; /* panel: toolbar, menus, user bubble */
+  --bg-4: #16212c; /* panel-2: cards, queue items */
+  --bg-5: #1c2a37;
+  --bg-6: #22303d;
+  --l1: #17232f;
+  --l2: #1e2c39; /* --line */
+  --l3: #27394a; /* --line-2 */
+  --l4: #33495e;
+  --fill-1: rgba(231, 238, 245, 0.04);
+  --fill-2: rgba(231, 238, 245, 0.07);
+  --fill-3: rgba(231, 238, 245, 0.1);
+  --fill-4: rgba(231, 238, 245, 0.16);
+  --accent: #00c4ff;
+  --accent-ink: #032a36;
+  --accent-fill: rgba(0, 196, 255, 0.12);
+  --ok: #37d99b;
+  --ok-fill: rgba(55, 217, 155, 0.12);
+  --bad: #ff6b6b;
+  --bad-fill: rgba(255, 107, 107, 0.12);
+  --warn: #ffb454;
+  --warn-fill: rgba(255, 180, 84, 0.12);
+  --violet: #9b8cff;
+  --code-bg: #060b10;
+  --code-fg: #cfe0ee;
+  --tk-kw: #7fd1ff;
+  --tk-str: #9be7a8;
+  --tk-num: #ffd580;
+  --tk-cmt: #6f879b;
+  --tk-fn: #00c4ff;
+  --tk-ty: #9b8cff;
+  --tk-bi: #7fd1ff;
+  /* How wide the conversation column may grow. It used to be fixed at 920px, which left
+     a wide main monitor mostly empty; now it stretches to 1440px, and still fits narrow
+     windows (never wider than the column it sits in). One value here moves the transcript,
+     the streaming status line and the live run-cost line together. */
+  --pi-measure: min(1440px, 100%);
+  /* Answer prose keeps a reading measure inside the wide column; code blocks and tables
+     in Markdown are allowed the full width because they gain from the room. */
+  --pi-prose: 820px;
+  --pi-font: "Geist Variable", "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --pi-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo,
+    Consolas, monospace;
+  background-color: var(--bg-1);
+  /* Glow sits at the very top edge (it shows through the translucent toolbar) so the
+     transcript below is flat ink and prose stays crisp. */
+  background-image:
+    radial-gradient(900px 380px at 12% -120px, rgba(0, 196, 255, 0.08), transparent 65%),
+    radial-gradient(700px 340px at 88% -110px, rgba(155, 140, 255, 0.05), transparent 65%);
+  background-repeat: no-repeat;
+  color: var(--t1);
+  font-family: var(--pi-font);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+/* Keyboard focus is visible on the dark surfaces (queue actions, links, cost chip). */
+.pichat :focus-visible,
+.pi-cost-menu :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---- Transcript rows (the grouped view PiChat renders) ---- */
+.pi-transcript {
+  max-width: var(--pi-measure);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.pi-entry {
+  min-width: 0;
+}
+.pi-answer {
+  min-width: 0;
+}
+.pi-think-row {
+  padding: 0 2px;
+}
+.pi-note-row {
+  text-align: center;
+  color: var(--t4);
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 2px 12px;
+  white-space: pre-wrap;
+}
+.pi-note-row--important {
+  color: var(--warn);
+}
+.pi-cost-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  padding-left: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--t3);
+}
+.pi-cost-time {
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+}
+.pi-cost-sep {
+  color: var(--t4);
+}
+.pi-cost-text {
+  color: var(--t3);
+  overflow-wrap: anywhere;
+}
+.pi-stream-status {
+  max-width: var(--pi-measure);
+  margin-left: auto;
+  margin-right: auto;
+}
+.pi-live-cost {
+  max-width: var(--pi-measure);
+  margin-left: auto;
+  margin-right: auto;
+  margin-top: 8px;
+}
+
+/* ---- Top-bar cost chip + click-to-open cost box (BlueHelp palette) ---- */
+.pi-cost-chip {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--bg-4);
+  border: 1px solid var(--l2);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+}
+.pi-cost-chip:hover {
+  background: var(--bg-5);
+}
+.pi-cost-chip .q-btn__content {
+  gap: 5px;
+}
+.pi-cost-chip-icon {
+  color: var(--accent);
+}
+.pi-cost-chip-amount {
+  font-weight: 600;
+  color: var(--t1);
+}
+.pi-cost-chip-star {
+  color: var(--warn);
+  font-weight: 700;
+}
+.pi-cost-chip-ctx {
+  color: var(--t3);
+  font-size: 11px;
+}
+/* On phone widths the top bar gets tight: keep the amount, drop the context %. */
+@media (max-width: 480px) {
+  .pi-cost-chip-ctx {
+    display: none;
+  }
+}
+.pi-cost-chip--mid {
+  background: var(--warn-fill);
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
+}
+.pi-cost-chip--mid .pi-cost-chip-icon {
+  color: var(--warn);
+}
+.pi-cost-chip--high {
+  background: var(--bad-fill);
+  border-color: color-mix(in srgb, var(--bad) 55%, transparent);
+}
+.pi-cost-chip--high .pi-cost-chip-icon {
+  color: var(--bad);
+}
+/* The menu is TELEPORTED to <body>, outside .pichat, so it carries its own copy of the
+   palette tokens it needs (same values as .pichat and bluehelp.ai site.css). */
+.pi-cost-menu {
+  --t1: #e7eef5;
+  --t2: #b9c9d6;
+  --t3: #8ea3b6;
+  --t4: #7c92a6;
+  --bg-2: #0d141b;
+  --bg-3: #111a23;
+  --bg-4: #16212c;
+  --l2: #1e2c39;
+  --accent: #00c4ff;
+  --warn: #ffb454;
+  --bad: #ff6b6b;
+  background: var(--bg-3) !important;
+  color: var(--t2);
+  border: 1px solid var(--l2);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  font-family: "Geist Variable", "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 12.5px;
+  -webkit-font-smoothing: antialiased;
+}
+.pi-cost-pop {
+  padding: 14px 16px;
+  min-width: 300px;
+  max-width: 430px;
+  line-height: 1.5;
+}
+.pi-cost-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 6px;
+}
+.pi-cost-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t1);
+}
+.pi-cost-total {
+  font-size: 19px;
+  font-weight: 650;
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+.pi-cost-sec {
+  border-top: 1px solid var(--l2);
+  margin-top: 10px;
+  padding-top: 9px;
+}
+.pi-cost-h {
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--t3);
+  margin-bottom: 4px;
+}
+.pi-cost-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 2px 0;
+}
+.pi-cost-line > span {
+  color: var(--t3);
+  min-width: 0;
+}
+.pi-cost-line > b {
+  color: var(--t1);
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.pi-cost-note {
+  color: var(--t4);
+  font-size: 11.5px;
+  line-height: 1.45;
+  margin-top: 4px;
+}
+.pi-cost-warn {
+  color: var(--warn);
+}
+.pi-user-row {
+  display: flex;
+  justify-content: flex-end;
+}
+.pi-user-wrap {
+  max-width: min(85%, 64rem);
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.pi-bubble {
+  max-width: min(85%, 64rem);
+  width: fit-content;
+  padding: 8px 12px;
+  border-radius: 10px;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.pi-user-wrap .pi-bubble {
+  max-width: 100%;
+}
+/* User messages are the one bubbled voice; replies are flat Markdown on the page. */
+.pi-user {
+  background: var(--bg-4);
+  border: 1px solid var(--l2);
+  color: var(--t1);
+  font-size: 14px;
+}
+
+/* ---- Markdown (PiMarkdown renders sanitized HTML into .pi-md) ---- */
+.pi-md {
+  color: var(--t1);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+/* Prose gets a comfortable reading measure inside the wide transcript; code blocks and
+   tables break out to the full column width. */
+.pi-md > :not(pre):not(table) {
+  max-width: var(--pi-prose);
+}
+.pi-md > :first-child {
+  margin-top: 0;
+}
+.pi-md > :last-child {
+  margin-bottom: 0;
+}
+.pi-md p {
+  margin: 0.55em 0;
+}
+.pi-md h1,
+.pi-md h2,
+.pi-md h3,
+.pi-md h4,
+.pi-md h5,
+.pi-md h6 {
+  margin: 1.1em 0 0.45em;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  font-weight: 650;
+  color: var(--t1);
+}
+.pi-md h1 {
+  font-size: 1.35em;
+}
+.pi-md h2 {
+  font-size: 1.2em;
+}
+.pi-md h3 {
+  font-size: 1.08em;
+}
+.pi-md h4,
+.pi-md h5,
+.pi-md h6 {
+  font-size: 1em;
+  color: var(--t2);
+}
+.pi-md ul,
+.pi-md ol {
+  margin: 0.5em 0;
+  padding-left: 1.5em;
+}
+.pi-md li {
+  margin: 0.2em 0;
+}
+.pi-md li > p {
+  margin: 0.2em 0;
+}
+.pi-md a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  text-underline-offset: 2px;
+}
+.pi-md a:hover {
+  text-decoration-color: currentColor;
+}
+.pi-md strong {
+  color: var(--t1);
+  font-weight: 600;
+}
+.pi-md blockquote {
+  margin: 0.6em 0;
+  padding: 0.15em 0 0.15em 0.9em;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--t2);
+}
+.pi-md hr {
+  margin: 1em 0;
+  border: 0;
+  border-top: 1px solid var(--l2);
+}
+.pi-md code {
+  font-family: var(--pi-mono);
+  font-size: 0.88em;
+  background: var(--fill-1);
+  border: 0;
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--code-fg);
+}
+.pi-md pre {
+  margin: 0.7em 0;
+  padding: 14px 16px;
+  background: var(--code-bg);
+  border: 1px solid var(--l2);
+  border-radius: 10px;
+  overflow-x: auto;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--code-fg);
+  tab-size: 2;
+}
+.pi-md pre code {
+  background: none;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  color: inherit;
+  font-size: 1em;
+  white-space: pre;
+}
+.pi-md table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 0.8em 0;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.pi-md th,
+.pi-md td {
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--l2);
+  text-align: left;
+  vertical-align: top;
+}
+.pi-md tbody tr:nth-child(even) td {
+  background: rgba(231, 238, 245, 0.03);
+}
+.pi-md th {
+  font-size: 0.78em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--t3);
+}
+.pi-md td {
+  color: var(--t2);
+}
+.pi-md tr:last-child td {
+  border-bottom: 0;
+}
+
+/* ---- highlight.js tokens, mapped onto the chat palette ---- */
+.hljs {
+  color: var(--t1);
+  background: transparent;
+}
+.hljs-comment,
+.hljs-quote {
+  color: var(--tk-cmt);
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-section,
+.hljs-doctag {
+  color: var(--tk-kw);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-attribute,
+.hljs-meta .hljs-string {
+  color: var(--tk-str);
+}
+.hljs-number,
+.hljs-literal,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag .hljs-attr {
+  color: var(--tk-num);
+}
+.hljs-title,
+.hljs-title.class_,
+.hljs-title.function_,
+.hljs-function .hljs-title {
+  color: var(--tk-fn);
+}
+.hljs-type,
+.hljs-class .hljs-title,
+.hljs-selector-class,
+.hljs-built_in {
+  color: var(--tk-bi);
+}
+.hljs-attr,
+.hljs-property,
+.hljs-params,
+.hljs-meta {
+  color: var(--tk-ty);
+}
+.hljs-deletion {
+  color: var(--bad);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 600;
+}

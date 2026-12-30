@@ -151,16 +151,25 @@
                 v-model="localRole.can_use_ai"
                 label="Use Pi.dev AI Assistant"
               />
-              <q-checkbox
-                v-model="localRole.can_use_ai_mutate"
-                label="Allow write (mutating) actions"
-              >
-                <q-tooltip>
-                  When off, the AI session is read-only: it can inspect devices
-                  but the write tools (run script, kill process, reboot) are
-                  removed and run_command refuses destructive commands.
-                </q-tooltip>
-              </q-checkbox>
+              <div class="col-12 q-mt-xs" style="max-width: 360px">
+                <q-select
+                  v-model="localRole.ai_write_tier"
+                  :options="aiWriteTierOptions"
+                  emit-value
+                  map-options
+                  dense
+                  outlined
+                  label="AI Write mode ceiling"
+                >
+                  <q-tooltip>
+                    The highest Write mode tier this role may switch on in a Pi chat:
+                    None = read-only; Temp = scripts and staging under temp locations only;
+                    Config = configuration changes and software installs (customer data
+                    untouched); Full = anything reversible. The window offers Off plus the
+                    tiers up to this ceiling.
+                  </q-tooltip>
+                </q-select>
+              </div>
               <q-checkbox
                 v-model="localRole.can_use_ai_autoapprove"
                 label="Allow auto-approve of device actions"
@@ -658,6 +667,12 @@ export default {
       }
     });
 
+    const aiWriteTierOptions = [
+      { label: "None (read-only)", value: "none" },
+      { label: "Temp + staging only", value: "tmp" },
+      { label: "Config + software installs", value: "config" },
+      { label: "Full", value: "full" },
+    ];
     const role = props.role
       ? ref(Object.assign({}, props.role))
       : ref({
@@ -668,7 +683,7 @@ export default {
           can_recover_agents: false,
           can_use_mesh: false,
           can_use_ai: false,
-          can_use_ai_mutate: false,
+          ai_write_tier: "none",
           can_use_ai_autoapprove: false,
           can_use_ai_autocredential: false,
           can_take_over_ai_session: false,
@@ -802,6 +817,7 @@ export default {
       siteOptions,
       aiModelOptions,
       aiGroupOptions,
+      aiWriteTierOptions,
       hosted,
 
       onSubmit,

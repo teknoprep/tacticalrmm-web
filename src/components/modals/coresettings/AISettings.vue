@@ -205,7 +205,7 @@
     <q-banner
       v-if="rotationStatus.last_run"
       dense
-      :class="rotationBad ? 'bg-red-1 text-red-9' : 'bg-grey-2 text-grey-9'"
+      :class="rotationBad ? 'bg-red-1 text-red-9' : 'ai-info-banner'"
       class="q-mb-sm"
     >
       <div>
@@ -2673,6 +2673,16 @@ export default {
 .routing-label {
   flex: 1 1 300px;
   min-width: 0;
+}
+/* Quasar's orange-1 is #fff3e0, which reads as white on the dark theme.
+   Light keeps the pale orange; dark gets a translucent orange over the surface. */
+.ai-info-banner {
+  background-color: #fff3e0;
+  color: #e65100;
+}
+body.body--dark .ai-info-banner {
+  background-color: rgba(255, 152, 0, 0.16);
+  color: #ffb74d;
 }
 .routing-select {
   flex: 0 1 320px;
