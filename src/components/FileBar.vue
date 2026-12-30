@@ -136,7 +136,7 @@
               </q-item>
               <!-- AI procedures -->
               <q-item clickable v-close-popup @click="openProcedures">
-                <q-item-section>AI Procedures</q-item-section>
+                <q-item-section>AI Automation</q-item-section>
               </q-item>
               <!-- bulk patch management -->
               <q-item clickable v-close-popup @click="showBulkAction('patch')">

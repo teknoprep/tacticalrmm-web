@@ -3,7 +3,7 @@
     <q-card flat bordered class="proc-card">
       <q-card-section class="bg-primary text-white row items-center q-py-sm">
         <q-icon name="menu_book" size="sm" class="q-mr-sm" />
-        <div class="text-subtitle1">Pi.dev AI — Procedures</div>
+        <div class="text-subtitle1">Pi.dev AI — Automation</div>
         <q-space />
         <q-input
           v-model="q"
@@ -49,7 +49,7 @@
         narrow-indicator
         class="text-grey-8"
       >
-        <q-tab name="procedures" icon="menu_book" label="Procedures" no-caps />
+        <q-tab name="procedures" icon="menu_book" label="Guidance library" no-caps />
         <q-tab name="subjects" icon="smart_toy" no-caps>
           <div class="row items-center no-wrap">
             Ticket Automation Subjects
@@ -63,6 +63,15 @@
       <q-tab-panels v-model="tab" animated class="proc-panels">
       <q-tab-panel name="procedures" class="q-pa-none proc-panel">
 
+      <!-- GUIDANCE, NOT AUTHORITY. A procedure is reference how-to (symptom -> cause ->
+           fix -> verify) the AI may consult. It authorises nothing on its own: Ticket
+           Automation Subjects decide which tickets the AI may work, how far, and with
+           which reviewed actions. -->
+      <div class="q-px-md q-pt-sm text-caption text-grey-7">
+        Reference guidance the AI may consult (symptom &rarr; cause &rarr; fix &rarr; verify).
+        A procedure grants no automation by itself &mdash; <b>Ticket Automation Subjects</b> decide
+        which tickets the AI may work and how far it may go.
+      </div>
       <div class="row items-center q-px-md q-py-sm q-gutter-sm">
         <q-select
           v-model="category"
