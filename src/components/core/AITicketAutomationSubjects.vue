@@ -43,7 +43,10 @@
       >
         <template #body-cell-name="props">
           <q-td :props="props">
-            <div class="text-weight-medium">{{ props.row.name }}</div>
+            <div class="text-weight-medium">
+              {{ props.row.name }}
+              <q-badge v-if="props.row.rule_kind === 'notification'" outline color="deep-purple" label="notification" class="q-ml-xs" />
+            </div>
             <div class="text-caption text-grey-7 ellipsis">{{ props.row.description }}</div>
           </q-td>
         </template>
@@ -140,6 +143,25 @@
 
           <!-- ── 2. WHEN IT APPLIES ──────────────────────────────────────── -->
           <div class="sec-title">When it applies</div>
+          <q-select class="q-mb-md" v-model="edit.rule_kind" dense outlined emit-value map-options
+            :options="ruleKindOptions" label="What this subject rules" />
+          <template v-if="edit.rule_kind === 'notification'">
+            <div class="sec-note q-mb-sm">
+              A recurring-notification rule: the match rules below recognise the alert, the
+              disposition is the deterministic ruling, and repeats of the same condition are
+              suppressed against the tracker ticket. Guidance below supplies the fix text.
+            </div>
+            <div class="row q-col-gutter-md">
+              <q-input class="col-12 col-sm-6" v-model="edit.condition_key" dense outlined
+                label="Condition key (stable identity of the recurring condition)" />
+              <q-select class="col-12 col-sm-6" v-model="edit.disposition" dense outlined emit-value map-options
+                :options="dispositionOptions" label="Disposition (the ruling)" />
+            </div>
+            <q-input class="q-mt-md" v-model="repeatText" dense outlined autogrow type="textarea"
+              input-style="font-family:monospace;font-size:12px"
+              label="Repeat policy (JSON): suppress_repeats, resolve_after_days, follow_up_after_days"
+              :error="!!repeatError" :error-message="repeatError" />
+          </template>
           <div class="row q-col-gutter-md items-center">
             <q-toggle class="col-auto" v-model="edit.all_clients" dense label="All clients" />
             <q-input class="col-12 col-sm" v-model="clientsText" dense outlined :disable="edit.all_clients"
@@ -959,6 +981,27 @@ export default defineComponent({
     const kbText = ref("");
     const clientsText = ref("");
     const domainsText = ref("");
+    const repeatText = ref("{}");
+    const ruleKindOptions = [
+      { label: "Tickets (human-filed)", value: "ticket" },
+      { label: "Recurring notification (alert)", value: "notification" },
+    ];
+    const dispositionOptions = [
+      { label: "None (advice only)", value: "" },
+      { label: "Proven harmless - may be cancelled", value: "benign" },
+      { label: "Real, and the customer must act", value: "customer_action" },
+      { label: "Real, and we must act", value: "our_action" },
+      { label: "Cannot be ruled automatically", value: "needs_human" },
+    ];
+    const repeatError = computed(() => {
+      try {
+        const v = JSON.parse(repeatText.value || "{}");
+        if (!v || typeof v !== "object" || Array.isArray(v)) return "must be a JSON object";
+        return "";
+      } catch (e) {
+        return "not valid JSON";
+      }
+    });
 
     const live = computed(() => rows.value.filter((r) => r.status === "approved" && r.enabled));
     const proposed = computed(() => rows.value.filter((r) => r.status === "proposed"));
@@ -1029,10 +1072,12 @@ export default defineComponent({
 
     function openNew() {
       edit.value = { name: "", description: "", mode: "advise", status: "approved", instructions: "", agent_group: null,
+        rule_kind: "ticket", condition_key: "", disposition: "", repeat_policy: {},
         all_clients: true, clients: [], domains: [], baseline_minutes: null, match: {}, procedures: [], kb_article_ids: [],
         fix_actions: [], fix_target: {}, fix_cooldown_minutes: 60, statements: {}, may_close_ticket: false,
         allow_safe_bypass: false };
       matchText.value = JSON.stringify({ subject_regex: "", body_any: [] }, null, 2);
+      repeatText.value = "{}";
       kbText.value = "";
       procSel.value = [];
       loadProcedures();
@@ -1046,7 +1091,12 @@ export default defineComponent({
       if (!edit.value.fix_target || typeof edit.value.fix_target !== "object") edit.value.fix_target = {};
       if (!edit.value.statements || typeof edit.value.statements !== "object") edit.value.statements = {};
       if (!Array.isArray(edit.value.statements.blocks)) edit.value.statements.blocks = [];
+      if (!edit.value.rule_kind) edit.value.rule_kind = "ticket";
+      if (!edit.value.condition_key) edit.value.condition_key = "";
+      if (!edit.value.disposition) edit.value.disposition = "";
+      if (!edit.value.repeat_policy || typeof edit.value.repeat_policy !== "object") edit.value.repeat_policy = {};
       matchText.value = JSON.stringify(r.match || {}, null, 2);
+      repeatText.value = JSON.stringify(edit.value.repeat_policy || {}, null, 2);
       procText.value = (r.procedures || []).join(", ");
       procSel.value = (r.procedures || []).map(Number);
       seedProcLabels(r.procedure_titles);
@@ -1152,6 +1202,7 @@ export default defineComponent({
           fix_actions: actions,
           statements: normalizeRule(),
           match: JSON.parse(matchText.value || "{}"),
+          repeat_policy: JSON.parse(repeatText.value || "{}"),
           procedures: split(procText.value).map(Number).filter((n) => !Number.isNaN(n)),
           kb_article_ids: kbSel.value,
           clients: split(clientsText.value),
@@ -1209,6 +1260,7 @@ export default defineComponent({
       loadVocab();
     });
     return { rows, groups, groupOptions, loading, saving, dialog, edit, matchText, matchError, procText, kbText, clientsText, domainsText,
+      repeatText, repeatError, ruleKindOptions, dispositionOptions,
       kbById, kbSel, kbOptions, kbFiltered, kbLoading, filterKb, onNewKb, kbLabel, kbDialog, kbDetail, kbDetailLoading, openKbArticle,
       kbQuery, kbHint, kbCatalogueCapped,
       visibleColumns,
