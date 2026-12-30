@@ -591,6 +591,24 @@
           {{ browserPanelOpen ? "Hide" : "Open" }} the live shared browser
         </q-tooltip>
       </q-btn>
+      <!-- TEMPORARY LOGIN INFO. The driver pastes User / Pass here; they go straight to the
+           bridge for this chat and never into the transcript or the model's context. -->
+      <q-btn
+        flat
+        dense
+        no-caps
+        color="white"
+        icon="lock"
+        label="Login info"
+        class="q-mr-sm"
+        data-test="pi-login-info-open"
+        :disable="!connected || seatTaken"
+        @click="openLoginInfoDialog"
+      >
+        <q-tooltip>
+          Paste a username and password for Pi to use in commands without seeing the values
+        </q-tooltip>
+      </q-btn>
       <!-- PEOPLE ON THIS WINDOW. Always in the bar: white "1" when you are the only one
            here, RED with you + everyone else once anyone else is attached. Clicking opens
            the Access dialog (who drives, who watches, seat grants, capabilities). -->
@@ -1176,6 +1194,103 @@
         <q-card-actions align="right">
           <q-btn flat no-caps icon="content_copy" label="Copy" @click="copyReveal" />
           <q-btn color="primary" no-caps label="Done - I have noted it" @click="closeReveal" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <!-- TEMPORARY LOGIN INFO: the values go straight to the bridge for this chat only. -->
+    <q-dialog v-model="loginInfoOpen" @hide="closeLoginInfoDialog">
+      <q-card class="pi-card" style="min-width: 440px; max-width: 92vw" data-test="pi-login-info-dialog">
+        <q-card-section class="text-h6">
+          <q-icon name="lock" class="q-mr-xs" />Login info for Pi
+        </q-card-section>
+        <q-card-section class="text-caption text-grey-4 q-pt-none">
+          Goes straight to the bridge for this chat only. Pi can use it in commands with
+          <code>$PI_USER</code> / <code>$PI_PASS</code> / <code>$PI_KEY</code> / <code>$PI_URL</code>
+          and never sees the username, password, API key or URL. It is not saved to the IT Notebook.
+        </q-card-section>
+        <q-card-section>
+          <q-input
+            v-model="loginInfoLabel"
+            dark outlined dense
+            label="Label (optional)"
+            placeholder="e.g. pbx3 admin"
+            data-test="pi-login-info-label"
+            class="q-mb-sm"
+          />
+          <q-input
+            v-model="loginInfoUser"
+            dark outlined dense
+            label="User"
+            autocomplete="off"
+            data-test="pi-login-info-user"
+            class="q-mb-sm"
+            @keydown.enter.prevent="saveLoginInfo"
+          />
+          <q-input
+            v-model="loginInfoPass"
+            dark outlined dense
+            :type="loginInfoShowPass ? 'text' : 'password'"
+            label="Pass"
+            autocomplete="new-password"
+            data-test="pi-login-info-pass"
+            @keydown.enter.prevent="saveLoginInfo"
+          >
+            <template #append>
+              <q-icon
+                :name="loginInfoShowPass ? 'visibility_off' : 'visibility'"
+                class="cursor-pointer"
+                @click="loginInfoShowPass = !loginInfoShowPass"
+              />
+            </template>
+          </q-input>
+          <q-input
+            v-model="loginInfoApi"
+            dark outlined dense
+            :type="loginInfoShowApi ? 'text' : 'password'"
+            label="API key or API URL (optional)"
+            autocomplete="off"
+            data-test="pi-login-info-api"
+            class="q-mt-sm"
+            :hint="loginInfoApiKind ? `Detected: ${loginInfoApiKind}` : 'Paste a key or a URL that includes its key'"
+            @keydown.enter.prevent="saveLoginInfo"
+          >
+            <template #append>
+              <q-icon
+                :name="loginInfoShowApi ? 'visibility_off' : 'visibility'"
+                class="cursor-pointer"
+                @click="loginInfoShowApi = !loginInfoShowApi"
+              />
+            </template>
+          </q-input>
+          <div v-if="loginInfoError" class="text-negative text-caption q-mt-sm">{{ loginInfoError }}</div>
+          <div v-if="loginInfoRows.length" class="q-mt-md">
+            <div class="text-caption text-grey-5 q-mb-xs">Saved for this chat:</div>
+            <div
+              v-for="row in loginInfoRows"
+              :key="row.id"
+              class="row items-center no-wrap q-gutter-xs q-mb-xs"
+            >
+              <q-icon name="lock" size="15px" />
+              <span class="text-body2">{{ row.label }}</span>
+              <span class="text-caption text-grey-6">
+                user {{ row.has_user ? "hidden" : "blank" }} · pass {{ row.has_pass ? "hidden" : "blank" }}<template v-if="row.has_api"> · {{ row.api_kind === "url" ? "API URL hidden" : "API key hidden" }}</template>
+              </span>
+            </div>
+          </div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps label="Cancel" @click="closeLoginInfoDialog" />
+          <q-btn
+            color="primary"
+            no-caps
+            icon="lock"
+            label="Save for Pi"
+            :loading="loginInfoBusy"
+            :disable="!loginInfoUser.trim() && !loginInfoPass && !loginInfoApi.trim()"
+            data-test="pi-login-info-save"
+            @click="saveLoginInfo"
+          />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -3167,6 +3282,69 @@ export default {
     const browserPanelAutoOpened = ref(false);
     const browserState = ref({ url: "", title: "", loading: false, width: 1280, height: 1024, error: "" });
     const browserFrame = ref("");
+    // Login info dialog: temporary User / Pass sent straight to the bridge for this chat.
+    // The password is never put in a chat message, stored in history, or shown to the model.
+    const loginInfoOpen = ref(false);
+    const loginInfoLabel = ref("");
+    const loginInfoUser = ref("");
+    const loginInfoPass = ref("");
+    const loginInfoShowPass = ref(false);
+    const loginInfoApi = ref("");
+    const loginInfoShowApi = ref(false);
+    const loginInfoApiKind = computed(() => {
+      const v = loginInfoApi.value.trim();
+      if (!v) return "";
+      return /^[a-z][a-z0-9+.-]*:\/\//i.test(v) ? "API URL" : "API key";
+    });
+    const loginInfoBusy = ref(false);
+    const loginInfoError = ref("");
+    const loginInfoRows = ref([]);
+    function clearLoginInfoForm() {
+      loginInfoLabel.value = "";
+      loginInfoUser.value = "";
+      loginInfoPass.value = "";
+      loginInfoShowPass.value = false;
+      loginInfoApi.value = "";
+      loginInfoShowApi.value = false;
+      loginInfoError.value = "";
+    }
+    function openLoginInfoDialog() {
+      if (!connected.value || seatTaken.value) return;
+      loginInfoError.value = "";
+      loginInfoOpen.value = true;
+    }
+    function closeLoginInfoDialog() {
+      loginInfoOpen.value = false;
+      loginInfoBusy.value = false;
+      clearLoginInfoForm();
+    }
+    function saveLoginInfo() {
+      if (!ws || !connected.value) {
+        loginInfoError.value = "Not connected to the assistant.";
+        return;
+      }
+      const user = loginInfoUser.value.trim();
+      const pass = loginInfoPass.value;
+      const api = loginInfoApi.value.trim();
+      if (!user && !pass && !api) {
+        loginInfoError.value = "Enter a username/password or an API key/URL.";
+        return;
+      }
+      loginInfoError.value = "";
+      loginInfoBusy.value = true;
+      try {
+        ws.send(JSON.stringify({
+          type: "login_info_add",
+          user,
+          pass,
+          api,
+          label: loginInfoLabel.value.trim(),
+        }));
+      } catch {
+        loginInfoBusy.value = false;
+        loginInfoError.value = "Could not send the login info to the bridge.";
+      }
+    }
     function sendBrowserAction(action) {
       if (!ws || !connected.value) return;
       try { ws.send(JSON.stringify(action)); } catch { /* socket gone */ }
@@ -4081,6 +4259,7 @@ export default {
               if (m.desktop_allowed !== undefined) desktopAllowed.value = !!m.desktop_allowed;
               if (Array.isArray(m.desktop_machines)) desktopMachines.value = m.desktop_machines;
               browserAvailable.value = !!m.browser_panel;
+              if (Array.isArray(m.login_info)) loginInfoRows.value = m.login_info;
               if (browserAvailable.value && browserPanelOpen.value) {
                 sendBrowserAction({
                   type: "browser_open",
@@ -4316,6 +4495,17 @@ export default {
               autoTotp.value = !!m.value;
             } else if (m.type === "judge_mode_state") {
               if (m.value) judgeMode.value = m.value;
+            } else if (m.type === "login_info_state") {
+              loginInfoBusy.value = false;
+              if (Array.isArray(m.logins)) loginInfoRows.value = m.logins;
+              if (m.error) {
+                loginInfoError.value = String(m.error);
+                if (!loginInfoOpen.value) notifyError(String(m.error));
+              } else {
+                loginInfoOpen.value = false;
+                clearLoginInfoForm();
+                notifySuccess("Login info saved for this chat. Pi can use it without seeing the values.");
+              }
             } else if (m.type === "autocredential_state") {
               // The server is authoritative: if the role does not carry the permission it
               // comes back false, and the switch snaps back rather than lying to the tech.
@@ -5580,6 +5770,20 @@ export default {
       sendBrowserAction,
       toggleBrowserPanel,
       closeBrowserPanel,
+      loginInfoOpen,
+      loginInfoLabel,
+      loginInfoUser,
+      loginInfoPass,
+      loginInfoShowPass,
+      loginInfoApi,
+      loginInfoShowApi,
+      loginInfoApiKind,
+      loginInfoBusy,
+      loginInfoError,
+      loginInfoRows,
+      openLoginInfoDialog,
+      closeLoginInfoDialog,
+      saveLoginInfo,
       autototpAllowed,
       autoTotp,
       judgeModeAllowed,
